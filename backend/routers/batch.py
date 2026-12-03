@@ -11,6 +11,7 @@ from typing import List, Optional
 
 from ..schemas.url_scan import BatchScanRequest, BatchScanResponse
 from ..services.batch_service import batch_service
+from ..services.url_validation import validate_and_normalize_url
 
 router = APIRouter(prefix="/batch", tags=["Batch Scanner"])
 
@@ -18,7 +19,19 @@ router = APIRouter(prefix="/batch", tags=["Batch Scanner"])
 async def scan_batch_root(request: BatchScanRequest):
     if not request.urls:
         raise HTTPException(status_code=400, detail="URL list cannot be empty")
-    return batch_service.process_batch(request.urls, inference_mode=request.inference_mode)
+    mode = request.inference_mode or "onnx_student"
+    if mode not in ["teacher_attention", "onnx_student"]:
+        raise HTTPException(status_code=400, detail="Invalid inference mode. Choose 'teacher_attention' or 'onnx_student'")
+    validated_urls = []
+    for raw_u in request.urls:
+        try:
+            validated_urls.append(validate_and_normalize_url(raw_u))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid URL in batch: {exc}")
+    try:
+        return batch_service.process_batch(validated_urls, inference_mode=mode)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 @router.post("/scan", response_model=BatchScanResponse, summary="Scan a batch of URLs (alias)")
 async def scan_batch_alias(request: BatchScanRequest):
@@ -48,9 +61,20 @@ async def scan_batch_csv(
 
     if not urls:
         raise HTTPException(status_code=400, detail="No valid URLs found in the uploaded file")
+    if inference_mode not in ["teacher_attention", "onnx_student"]:
+        raise HTTPException(status_code=400, detail="Invalid inference mode. Choose 'teacher_attention' or 'onnx_student'")
 
     urls = urls[:500]
-    return batch_service.process_batch(urls, inference_mode=inference_mode)
+    validated_urls = []
+    for raw_u in urls:
+        try:
+            validated_urls.append(validate_and_normalize_url(raw_u))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid URL in CSV upload: {exc}")
+    try:
+        return batch_service.process_batch(validated_urls, inference_mode=inference_mode)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 @router.post("/export-csv", summary="Export batch results to CSV file string")
 async def export_batch_csv(data: BatchScanResponse):

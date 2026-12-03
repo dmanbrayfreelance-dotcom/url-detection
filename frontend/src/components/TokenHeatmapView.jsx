@@ -1,9 +1,12 @@
 import React, { useState } from "react";
 
+const getTokenWeight = (t) => Number(t?.weight ?? t?.attention_weight ?? 0);
+
 export default function TokenHeatmapView({ scanData }) {
   const [selectedToken, setSelectedToken] = useState(null);
-  const [threshold, setThreshold] = useState(0.2);
+  const [threshold, setThreshold] = useState(0.0);
   const [viewMode, setViewMode] = useState("badges"); // "badges" or "continuous"
+  const [showRuleOverlay, setShowRuleOverlay] = useState(true);
   const [showArchModal, setShowArchModal] = useState(false);
 
   if (!scanData || !scanData.tokens || scanData.tokens.length === 0) {
@@ -14,59 +17,101 @@ export default function TokenHeatmapView({ scanData }) {
     );
   }
 
-  const { tokens, phishing_probability, is_phishing, threat_level, url, inference_mode, inference_latency_ms } = scanData;
-  const maxWeightToken = tokens.reduce((max, t) => (t.attention_weight > max.attention_weight ? t : max), tokens[0]);
+  const {
+    tokens,
+    inference_mode,
+    model_latency_ms,
+    latency_ms,
+    inference_latency_ms,
+    verdict_source,
+    override_reason,
+    model_version,
+  } = scanData;
 
-  // Color helper based on weight matching clean light design
-  const getBadgeStyle = (weight) => {
-    if (weight >= 0.75) {
-      return "bg-red-50 text-red-700 border-red-200 shadow-xs";
-    } else if (weight >= 0.5) {
-      return "bg-orange-50 text-orange-700 border-orange-200";
-    } else if (weight >= 0.25) {
-      return "bg-amber-50 text-amber-700 border-amber-200";
-    } else {
-      return "bg-gray-100 text-gray-700 border-gray-200";
-    }
+  const maxRawWeight = Math.max(...tokens.map(getTokenWeight), 1e-6);
+  const maxWeightToken = tokens.reduce(
+    (max, t) => (getTokenWeight(t) > getTokenWeight(max) ? t : max),
+    tokens[0]
+  );
+  const ruleFlaggedCount = tokens.filter((t) => Boolean(t.rule_flagged)).length;
+
+  // Color tier strictly reflects trained model attention share (never overwritten by rules)
+  const getNormalizedShare = (t) => getTokenWeight(t) / maxRawWeight;
+
+  const getBadgeStyle = (t) => {
+    const share = getNormalizedShare(t);
+    if (share >= 0.75) return "bg-red-50 text-red-700 border-red-200 shadow-xs";
+    if (share >= 0.5) return "bg-orange-50 text-orange-700 border-orange-200";
+    if (share >= 0.25) return "bg-amber-50 text-amber-700 border-amber-200";
+    return "bg-gray-100 text-gray-700 border-gray-200";
   };
 
-  const getHeatColor = (weight) => {
-    if (weight >= 0.75) return "rgba(239, 68, 68, 0.25)";
-    if (weight >= 0.5) return "rgba(249, 115, 22, 0.2)";
-    if (weight >= 0.25) return "rgba(234, 179, 8, 0.15)";
+  const getHeatColor = (t) => {
+    const share = getNormalizedShare(t);
+    if (share >= 0.75) return "rgba(239, 68, 68, 0.25)";
+    if (share >= 0.5) return "rgba(249, 115, 22, 0.2)";
+    if (share >= 0.25) return "rgba(234, 179, 8, 0.15)";
     return "rgba(243, 244, 246, 0.8)";
   };
+
+  const totalMs = latency_ms ?? inference_latency_ms ?? 0;
 
   return (
     <div className="bg-[#fcfdfd] rounded-[28px] border border-gray-100/90 p-6 shadow-sm space-y-5">
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="w-2.5 h-2.5 rounded-full bg-black animate-pulse" />
             <h3 className="text-base font-extrabold text-gray-900 tracking-tight">
               Token-Level Attention Heatmap
             </h3>
+            <span className="text-[10px] font-bold bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-full border border-gray-200">
+              v{model_version || "2.0.0"} · Trained Attention
+            </span>
+            {verdict_source && (
+              <span
+                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                  verdict_source === "guard_override"
+                    ? "bg-purple-50 text-purple-700 border-purple-200"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                }`}
+              >
+                {verdict_source === "guard_override" ? "Verdict: Guard Override" : "Verdict: Neural Model"}
+              </span>
+            )}
           </div>
           <p className="text-xs text-gray-400 mt-0.5">
-            IEEE TIFS 2025 Scaled Dot-Product Fusion Attention Weights (\(\alpha_t \in [0, 1]\))
+            Heatmap colors show raw Trained Fusion Attention weights (α_t); security guard hits are rendered separately as a toggleable overlay.
           </p>
         </div>
 
-        {/* View Switcher & Filter Pills */}
+        {/* View Switcher & Guard Overlay Toggle */}
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowRuleOverlay(!showRuleOverlay)}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all flex items-center gap-1.5 ${
+              showRuleOverlay
+                ? "bg-purple-600 text-white border-purple-600 shadow-xs"
+                : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+            }`}
+          >
+            <span>🛡️ Guard Overlay ({ruleFlaggedCount})</span>
+          </button>
+
           <div className="flex items-center gap-2 bg-gray-100 px-3.5 py-1.5 rounded-full border border-gray-200">
-            <span className="text-[11px] font-semibold text-gray-500">Filter ≥</span>
+            <span className="text-[11px] font-semibold text-gray-500">Min Weight ≥</span>
             <input
               type="range"
               min="0"
-              max="0.8"
+              max="0.5"
               step="0.05"
               value={threshold}
               onChange={(e) => setThreshold(parseFloat(e.target.value))}
               className="w-16 accent-black cursor-pointer h-1.5 bg-gray-300 rounded-lg"
             />
-            <span className="text-[11px] font-mono font-bold text-gray-900 w-7">{Math.round(threshold * 100)}%</span>
+            <span className="text-[11px] font-mono font-bold text-gray-900 w-9">{(threshold * 100).toFixed(0)}%</span>
           </div>
 
           <div className="inline-flex rounded-full bg-gray-100 p-1 border border-gray-200">
@@ -94,28 +139,53 @@ export default function TokenHeatmapView({ scanData }) {
         </div>
       </div>
 
+      {verdict_source === "guard_override" && override_reason && (
+        <div className="px-4 py-2.5 rounded-2xl bg-purple-50 border border-purple-200 text-xs text-purple-900 flex items-center justify-between gap-2">
+          <span>
+            <strong>Security Guard Override Active:</strong> {override_reason}
+          </span>
+          <span className="font-mono text-[11px] text-purple-700 shrink-0">
+            Raw Model Prob: {((scanData.model_probability ?? scanData.phishing_probability) * 100).toFixed(1)}%
+          </span>
+        </div>
+      )}
+
       {/* Main Heatmap Canvas */}
       {viewMode === "badges" ? (
         <div className="bg-white p-5 rounded-[22px] border border-gray-100 min-h-[140px] flex flex-wrap items-center gap-2 shadow-xs">
           {tokens.map((t, idx) => {
-            const isFaded = t.attention_weight < threshold;
+            const w = getTokenWeight(t);
+            const isFaded = w < threshold;
             const isSelected = selectedToken && selectedToken.index === t.index;
+            const hasRuleOverlay = showRuleOverlay && Boolean(t.rule_flagged);
             return (
               <button
                 key={idx}
                 onClick={() => setSelectedToken(t)}
                 className={`group relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-mono text-xs border transition-all duration-150 ${getBadgeStyle(
-                  t.attention_weight
+                  t
                 )} ${
                   isFaded ? "opacity-35 hover:opacity-80 scale-95" : "scale-100 hover:scale-105"
+                } ${
+                  hasRuleOverlay ? "ring-2 ring-purple-500 ring-offset-1" : ""
                 } ${isSelected ? "ring-2 ring-black ring-offset-2 ring-offset-white" : ""}`}
+                title={
+                  hasRuleOverlay
+                    ? `Model Weight: ${(w * 100).toFixed(1)}% | Guard Overlay: ${(t.rule_reasons || []).join("; ")}`
+                    : `Trained Model Attention Weight: ${(w * 100).toFixed(1)}%`
+                }
               >
                 <span className="font-semibold">{t.token}</span>
                 <span className="text-[10px] opacity-75 font-mono">
-                  {Math.round(t.attention_weight * 100)}%
+                  {(w * 100).toFixed(1)}%
                 </span>
-                {t.heat_tier === "critical" && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-ping absolute -top-0.5 -right-0.5" />
+                {hasRuleOverlay && (
+                  <span
+                    className="text-[9px] font-sans font-black px-1.5 py-0.2 rounded-full bg-purple-600 text-white"
+                    title="Separate Rule Guard Overlay"
+                  >
+                    RULE
+                  </span>
                 )}
               </button>
             );
@@ -124,16 +194,20 @@ export default function TokenHeatmapView({ scanData }) {
       ) : (
         <div className="bg-white p-5 rounded-[22px] border border-gray-100 min-h-[140px] font-mono text-sm leading-relaxed break-all select-all shadow-xs text-gray-800">
           {tokens.map((t, idx) => {
+            const w = getTokenWeight(t);
             const isSelected = selectedToken && selectedToken.index === t.index;
+            const hasRuleOverlay = showRuleOverlay && Boolean(t.rule_flagged);
             return (
               <span
                 key={idx}
                 onClick={() => setSelectedToken(t)}
-                style={{ backgroundColor: getHeatColor(t.attention_weight) }}
+                style={{ backgroundColor: getHeatColor(t) }}
                 className={`cursor-pointer px-1 py-0.5 rounded transition-colors ${
-                  isSelected ? "ring-2 ring-black" : "hover:brightness-95"
+                  hasRuleOverlay ? "border-b-2 border-dashed border-purple-600" : ""
+                } ${isSelected ? "ring-2 ring-black" : "hover:brightness-95"}`}
+                title={`Token: ${t.token} | Model Attention: ${(w * 100).toFixed(1)}%${
+                  hasRuleOverlay ? " | Guard Rule Flagged" : ""
                 }`}
-                title={`Token: ${t.token} | Weight: ${t.attention_weight}`}
               >
                 {t.token}
               </span>
@@ -143,12 +217,12 @@ export default function TokenHeatmapView({ scanData }) {
       )}
 
       {/* Heatmap Legend */}
-      <div className="flex flex-wrap items-center justify-between text-xs text-gray-500 pt-2 border-t border-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 pt-2 border-t border-gray-100">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="text-gray-400 font-semibold">Attention Severity:</span>
+          <span className="text-gray-400 font-semibold">Trained Model Attention Share:</span>
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-            <span className="text-red-700">Critical (&gt;75%)</span>
+            <span className="text-red-700">Peak (≥75% max)</span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
@@ -159,15 +233,15 @@ export default function TokenHeatmapView({ scanData }) {
             <span className="text-amber-700">Moderate (25-50%)</span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-medium">
-            <span className="w-2.5 h-2.5 rounded-full bg-gray-300" />
-            <span className="text-gray-600">Low / Benign</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-purple-600 text-white text-[9px] font-black">RULE</span>
+            <span className="text-purple-700">Separate Rule Guard Overlay</span>
           </span>
         </div>
 
         <div className="text-xs text-gray-500 font-medium">
-          Peak token:{" "}
+          Peak model token:{" "}
           <span className="font-mono text-red-700 font-bold bg-red-50 px-2 py-0.5 rounded-full border border-red-200">
-            {maxWeightToken?.token} ({Math.round((maxWeightToken?.attention_weight || 0) * 100)}%)
+            {maxWeightToken?.token} ({(getTokenWeight(maxWeightToken) * 100).toFixed(1)}%)
           </span>
         </div>
       </div>
@@ -175,13 +249,15 @@ export default function TokenHeatmapView({ scanData }) {
       {/* Side-by-Side Model Mode Comparison (Teacher Attention vs ONNX Student) */}
       <div className="bg-white rounded-[22px] p-4 border border-gray-100 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs font-black text-gray-900 uppercase tracking-wide">
-              ⚡ Multi-Embedding Architecture & Mode Comparison
+              ⚡ Inference Mode & Measured Latency Breakdown
             </span>
-            <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-bold border border-blue-200">
-              IEEE TIFS 2025
-            </span>
+            {model_latency_ms !== undefined && model_latency_ms !== null && (
+              <span className="text-[10px] bg-gray-100 text-gray-800 px-2.5 py-0.5 rounded-full font-mono font-bold border border-gray-200">
+                Model: {model_latency_ms} ms / E2E Total: {totalMs} ms
+              </span>
+            )}
           </div>
           <button
             onClick={() => setShowArchModal(!showArchModal)}
@@ -193,11 +269,13 @@ export default function TokenHeatmapView({ scanData }) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {/* Mode 1: Teacher Model */}
-          <div className={`p-3.5 rounded-xl border transition-all ${
-            inference_mode === "teacher_attention"
-              ? "bg-black text-white border-black shadow-sm"
-              : "bg-gray-50 text-gray-800 border-gray-200"
-          }`}>
+          <div
+            className={`p-3.5 rounded-xl border transition-all ${
+              inference_mode === "teacher_attention"
+                ? "bg-black text-white border-black shadow-sm"
+                : "bg-gray-50 text-gray-800 border-gray-200"
+            }`}
+          >
             <div className="flex items-center justify-between pb-1.5 border-b border-white/20">
               <span className="font-extrabold flex items-center gap-1.5">
                 <span>🧠</span>
@@ -210,23 +288,24 @@ export default function TokenHeatmapView({ scanData }) {
               )}
             </div>
             <div className="mt-2 space-y-1 text-[11px] opacity-90">
-              <p>• <strong>Multi-Embedding:</strong> Word2Vec + FastText + GloVe (300d) + BERT/RoBERTa/GPT-2/XLM-R (128d) = 428-dim</p>
-              <p>• <strong>Attention:</strong> Scaled Dot-Product Fusion Attention Q, K, V</p>
-              <p>• <strong>Classifier:</strong> Dual Conv1D (128 filters, k=3, ReLU) ➔ GlobalMaxPool ➔ Dense 256/128 ➔ Sigmoid</p>
-              <p>• <strong>Explainability:</strong> Full Token Weight Vector \(\alpha_t\)</p>
+              <p>• <strong>Multi-Embedding:</strong> Word2Vec + FastText + GloVe (300d) + DistilBERT/RoBERTa/GPT-2 PCA (128d) = 428d</p>
+              <p>• <strong>Attention:</strong> Scaled Dot-Product Fusion Attention Q, K, V (raw α_t)</p>
+              <p>• <strong>Measured CPU Benchmark:</strong> 14.59 ms model forward (1.92 MB) | 89.97% Acc / 81.92% F1</p>
             </div>
           </div>
 
           {/* Mode 2: Student ONNX Model */}
-          <div className={`p-3.5 rounded-xl border transition-all ${
-            inference_mode === "onnx_student"
-              ? "bg-black text-white border-black shadow-sm"
-              : "bg-gray-50 text-gray-800 border-gray-200"
-          }`}>
+          <div
+            className={`p-3.5 rounded-xl border transition-all ${
+              inference_mode === "onnx_student"
+                ? "bg-black text-white border-black shadow-sm"
+                : "bg-gray-50 text-gray-800 border-gray-200"
+            }`}
+          >
             <div className="flex items-center justify-between pb-1.5 border-b border-white/20">
               <span className="font-extrabold flex items-center gap-1.5">
                 <span>⚡</span>
-                <span>Student Model (ONNX Quantized)</span>
+                <span>Student Model (ONNX INT8 Quantized)</span>
               </span>
               {inference_mode === "onnx_student" && (
                 <span className="text-[9px] bg-emerald-500 text-white font-black px-2 py-0.5 rounded-full">
@@ -235,10 +314,9 @@ export default function TokenHeatmapView({ scanData }) {
               )}
             </div>
             <div className="mt-2 space-y-1 text-[11px] opacity-90">
-              <p>• <strong>Knowledge Distillation:</strong> L_KD = T² · KL(Teacher || Student) + (1-α) · BCE</p>
-              <p>• <strong>Execution Engine:</strong> ONNX Runtime edge inference</p>
-              <p>• <strong>Latency Speed:</strong> &lt; 9.5 ms per URL (50x faster than raw Transformer)</p>
-              <p>• <strong>Target Client:</strong> Chrome Browser Extension & High-Throughput Gateways</p>
+              <p>• <strong>Distillation:</strong> α · T² · BCE_soft + (1-α) · BCE (T=3.0, α=0.6)</p>
+              <p>• <strong>Quantization:</strong> Dynamic QUInt8 (`trackphish_student_int8.onnx`, 0.09 MB / 88.6K params)</p>
+              <p>• <strong>Measured CPU Benchmark:</strong> 4.00 ms INT8 / 2.40 ms FP32 model forward (~3.6s E2E w/ HF encoders) | 90.43% Acc / 82.66% F1</p>
             </div>
           </div>
         </div>
@@ -246,16 +324,15 @@ export default function TokenHeatmapView({ scanData }) {
         {/* Expandable Layer-by-Layer Architectural Pipeline Specs */}
         {showArchModal && (
           <div className="mt-2 p-4 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-700 space-y-2">
-            <span className="font-bold text-gray-900 block">🔬 Neural Pipeline Flow (IEEE Paper Exact Implementation):</span>
+            <span className="font-bold text-gray-900 block">🔬 Neural Pipeline Flow (TrackPhish Enhanced v2.0.0):</span>
             <div className="font-mono text-[11px] bg-white p-3 rounded-lg border border-gray-200 space-y-1 overflow-x-auto">
-              <div>[Input URL] ➔ Preprocessing, Delimiter Segmentation & Stopword Removal</div>
-              <div>[Static Space] ➔ Word2Vec (100d) + FastText n-grams (100d) + GloVe (100d)</div>
-              <div>[Transformer Space] ➔ BERT (128d) + RoBERTa + GPT-2 + Multilingual XLM-RoBERTa</div>
-              <div>[Concatenation] ➔ Fused Tensor E [Sequence_Length × 428-dim]</div>
-              <div>[Fusion Attention] ➔ Softmax((Q · K^T) / √d_k) · V (Dynamic Token Weights α_t)</div>
-              <div>[Convolutional Head] ➔ Conv1D(128, k=3, ReLU) ➔ Conv1D(128, k=3, ReLU) ➔ GlobalMaxPooling1D</div>
-              <div>[Dense Classifier] ➔ Dense(256) ➔ Dropout(0.2) ➔ Dense(128) ➔ Sigmoid Probability (0.0 to 1.0)</div>
-              <div>[Edge Distillation] ➔ Quantized to ONNX Student (&lt;9.5ms, ~12MB) for browser extension</div>
+              <div>[Input URL] ➔ Validation (≤2048 chars, http/https) + Tokenization &amp; Stopword Stripping</div>
+              <div>[Static Space] ➔ Word2Vec (100d) + FastText Subwords (100d) + Co-occurrence GloVe (100d)</div>
+              <div>[Transformer Space] ➔ DistilBERT (43d) + DistilRoBERTa (43d) + DistilGPT-2 (42d) via train-only PCA (128d)</div>
+              <div>[Concatenation] ➔ Fused Tensor E [128 × 428-dim] + 6-dim Aux Risk Vector</div>
+              <div>[Fusion Attention] ➔ Masked Scaled Dot-Product Softmax((Q · K^T) / √d_k) · V (Model Token Weights α_t)</div>
+              <div>[Security Guard Overlay] ➔ Homoglyph IDN, Free-Host Path &amp; Lexical Entropy via unified make_url_decision()</div>
+              <div>[Edge Student] ➔ Distilled Conv1D(64) + Linear(96) exported to ONNX FP32 (0.34 MB) &amp; INT8 (0.09 MB)</div>
             </div>
           </div>
         )}
@@ -287,9 +364,9 @@ export default function TokenHeatmapView({ scanData }) {
               <span className="font-bold text-gray-800 capitalize">{selectedToken.category}</span>
             </div>
             <div>
-              <span className="text-gray-400 block text-[11px]">Attention Weight</span>
+              <span className="text-gray-400 block text-[11px]">Trained Attention Weight</span>
               <span className="font-mono font-bold text-gray-900">
-                {selectedToken.attention_weight.toFixed(4)} ({Math.round(selectedToken.attention_weight * 100)}%)
+                {getTokenWeight(selectedToken).toFixed(4)} ({(getTokenWeight(selectedToken) * 100).toFixed(1)}%)
               </span>
             </div>
             <div>
@@ -299,36 +376,42 @@ export default function TokenHeatmapView({ scanData }) {
               </span>
             </div>
             <div>
-              <span className="text-gray-400 block text-[11px]">Heat Tier</span>
-              <span
-                className={`font-bold capitalize ${
-                  selectedToken.heat_tier === "critical"
-                    ? "text-red-600"
-                    : selectedToken.heat_tier === "high"
-                    ? "text-orange-600"
-                    : selectedToken.heat_tier === "moderate"
-                    ? "text-amber-600"
-                    : "text-emerald-600"
-                }`}
-              >
-                {selectedToken.heat_tier}
+              <span className="text-gray-400 block text-[11px]">Guard Rule Overlay</span>
+              <span className={`font-bold ${selectedToken.rule_flagged ? "text-purple-700" : "text-gray-500"}`}>
+                {selectedToken.rule_flagged ? `Flagged (${selectedToken.rule_severity || "high"})` : "None"}
               </span>
             </div>
           </div>
 
-          <div className="mt-3 pt-3 border-t border-gray-100">
-            <span className="text-[10px] text-gray-400 block mb-1 font-semibold uppercase">Model Rationale:</span>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedToken.rationales.map((r, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-gray-800 border border-gray-200 text-xs font-medium"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-black" />
-                  {r}
-                </span>
-              ))}
+          <div className="mt-3 pt-3 border-t border-gray-100 space-y-2">
+            <div>
+              <span className="text-[10px] text-gray-400 block mb-1 font-semibold uppercase">
+                Trained Model Attention Note:
+              </span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gray-100 text-gray-800 border border-gray-200 text-xs font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                Raw Softmax Attention α_t = {getTokenWeight(selectedToken).toFixed(4)} (Heatmap tier: {selectedToken.heat_tier})
+              </span>
             </div>
+
+            {selectedToken.rule_flagged && (selectedToken.rule_reasons || []).length > 0 && (
+              <div>
+                <span className="text-[10px] text-purple-600 block mb-1 font-semibold uppercase">
+                  Separate Rule-Highlighted Overlay:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedToken.rule_reasons.map((r, i) => (
+                    <span
+                      key={i}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-800 border border-purple-200 text-xs font-medium"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
+                      {r}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

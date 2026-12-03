@@ -4,6 +4,7 @@ Detects Punycode (xn--), mixed-script attacks (Cyrillic, Greek, Latin confusable
 normalizes lookalikes to ASCII equivalents, and scores homoglyph attack risks.
 """
 import unicodedata
+import urllib.parse
 from typing import Dict, Any, List, Tuple
 from ..config import TARGET_BRANDS
 
@@ -113,12 +114,25 @@ class HomoglyphGuard:
             return "Punctuation"
         return "Other"
 
-    def decode_punycode_labels(self, domain: str) -> Tuple[str, bool]:
+    def decode_punycode_labels(self, domain_or_url: str) -> Tuple[str, bool]:
         """
-        Detects and decodes IDN Punycode segments (e.g. xn--...).
-        Returns (decoded_domain, has_punycode_flag).
+        Detects and decodes IDN Punycode segments (e.g. xn--...) in the hostname.
+        Handles both bare domains and full URLs with scheme/path.
+        Returns (decoded_text, has_punycode_flag).
         """
-        labels = domain.split(".")
+        raw = (domain_or_url or "").strip()
+        if not raw:
+            return "", False
+
+        has_scheme = "://" in raw
+        working = raw if has_scheme else f"http://{raw}"
+        try:
+            parsed = urllib.parse.urlsplit(working)
+            host = parsed.hostname or ""
+        except Exception:
+            host = raw
+
+        labels = host.split(".") if host else []
         decoded_labels = []
         has_punycode = False
 
@@ -133,21 +147,52 @@ class HomoglyphGuard:
             else:
                 decoded_labels.append(label)
 
-        return ".".join(decoded_labels), has_punycode
+        decoded_host = ".".join(decoded_labels)
+        if has_scheme and host:
+            # Replace raw host inside netloc while preserving scheme/port/path/query
+            netloc = parsed.netloc
+            port_part = f":{parsed.port}" if parsed.port else ""
+            userinfo = ""
+            if parsed.username:
+                userinfo = f"{parsed.username}:{parsed.password}@" if parsed.password else f"{parsed.username}@"
+            new_netloc = f"{userinfo}{decoded_host}{port_part}"
+            rebuilt = urllib.parse.urlunsplit((parsed.scheme, new_netloc, parsed.path, parsed.query, parsed.fragment))
+            return rebuilt, has_punycode
+        elif host and ("/" in raw or "?" in raw):
+            rebuilt = raw.replace(host, decoded_host, 1)
+            return rebuilt, has_punycode
+        return decoded_host or raw, has_punycode
+
+    def _extract_hostname(self, text: str) -> str:
+        raw = (text or "").strip()
+        if not raw:
+            return ""
+        working = raw if "://" in raw else f"http://{raw}"
+        try:
+            return urllib.parse.urlsplit(working).hostname or raw
+        except Exception:
+            return raw
 
     def analyze(self, domain_or_url: str) -> Dict[str, Any]:
         """
-        Analyzes string for Punycode, mixed scripts, homoglyph lookalikes,
-        and produces normalized ASCII representation with risk score.
+        Analyzes hostname/URL for Punycode, mixed scripts (within hostname only so
+        ASCII 'https://' scheme does not falsely trigger mixed-script on pure Arabic/CJK IDNs),
+        homoglyph lookalikes, and produces normalized ASCII representation with risk score.
         """
-        # Step 1: Decode Punycode if present
         decoded_text, has_punycode = self.decode_punycode_labels(domain_or_url)
+        decoded_host = self._extract_hostname(decoded_text)
 
         scripts_found = set()
         substitutions = []
         normalized_chars = []
         confusable_count = 0
         total_chars = 0
+
+        # Scan hostname for script mixing so pure Arabic/CJK IDNs with 'https://' are not misflagged
+        for ch in decoded_host:
+            if ch in {".", "-", "_", ":"}:
+                continue
+            scripts_found.add(self.detect_char_script(ch))
 
         for idx, ch in enumerate(decoded_text):
             if ch in {".", ":", "/", "?", "=", "&", "-", "_", "#", "%"}:
@@ -156,7 +201,6 @@ class HomoglyphGuard:
 
             total_chars += 1
             script = self.detect_char_script(ch)
-            scripts_found.add(script)
 
             if ch in self.homoglyph_map:
                 confusable_count += 1
@@ -171,38 +215,37 @@ class HomoglyphGuard:
                     "character_name": unicodedata.name(ch, "UNKNOWN")
                 })
             else:
-                # Normal ASCII or other characters
                 normalized_chars.append(ch)
 
         normalized_ascii = "".join(normalized_chars)
 
-        # Mixed script detection: Latin combined with Cyrillic or Greek is a strong indicator
+        # Mixed script detection within hostname: Latin combined with Cyrillic/Greek/Arabic/EastAsian/Hebrew
         has_mixed_script = ("Latin" in scripts_found) and bool(
-            scripts_found.intersection({"Cyrillic", "Greek", "Arabic", "EastAsian"})
+            scripts_found.intersection({"Cyrillic", "Greek", "Arabic", "EastAsian", "Hebrew"})
         )
 
         # Risk scoring
         risk_score = 0.0
         if has_punycode:
-            risk_score += 0.4
+            risk_score += 0.35
         if has_mixed_script:
-            risk_score += 0.5
+            risk_score += 0.50
         if confusable_count > 0:
             char_ratio = confusable_count / max(1, total_chars)
-            risk_score += min(0.4, char_ratio * 0.8)
+            risk_score += min(0.45, char_ratio * 0.9)
 
         # Check if normalized domain matches a high-value targeted brand
         detected_target_brand = None
+        norm_host = self._extract_hostname(normalized_ascii).lower()
+        raw_host_lower = decoded_host.lower()
         for brand, legit_domains in TARGET_BRANDS.items():
-            if brand in normalized_ascii.lower() and brand not in decoded_text.lower():
-                # The word appears ONLY after homoglyph normalization -> definite spoofing!
+            if brand in norm_host and brand not in raw_host_lower:
                 detected_target_brand = brand
                 risk_score = max(risk_score, 0.95)
                 break
-            elif brand in normalized_ascii.lower():
-                # Check if it's on the genuine domain
-                is_legit = any(legit in decoded_text.lower() for legit in legit_domains)
-                if not is_legit and confusable_count > 0:
+            elif brand in norm_host:
+                is_legit = any(norm_host == legit or norm_host.endswith("." + legit) for legit in legit_domains)
+                if not is_legit and (confusable_count > 0 or has_mixed_script):
                     detected_target_brand = brand
                     risk_score = max(risk_score, 0.90)
 
@@ -217,6 +260,6 @@ class HomoglyphGuard:
             "substitutions": substitutions,
             "normalized_ascii": normalized_ascii,
             "homoglyph_risk_score": round(risk_score, 4),
-            "is_homoglyph_attack": risk_score >= 0.45 or has_mixed_script,
+            "is_homoglyph_attack": has_mixed_script or confusable_count > 0 or detected_target_brand is not None,
             "detected_target_brand": detected_target_brand
         }

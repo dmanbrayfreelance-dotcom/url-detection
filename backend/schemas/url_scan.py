@@ -3,17 +3,21 @@ Pydantic Schemas for TrackPhish URL scanning, explainability, batch jobs, and fe
 Fully aligned with MongoDB Atlas collections: scan_logs, batch_jobs, analyst_feedback.
 """
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 class TokenItem(BaseModel):
     token: str
     weight: float
+    attention_weight: Optional[float] = None
     risk_tag: str = "normal"  # critical, high, moderate, low, normal
     start: Optional[int] = None
     end: Optional[int] = None
     category: Optional[str] = None
     color: Optional[str] = None
     rationales: List[str] = []
+    rule_flagged: bool = False
+    rule_severity: Optional[str] = None
+    rule_reasons: List[str] = []
 
 class GuardsBreakdown(BaseModel):
     free_host_guard: Dict[str, Any]
@@ -21,7 +25,11 @@ class GuardsBreakdown(BaseModel):
     lexical_entropy: Dict[str, Any]
 
 class ScanRequest(BaseModel):
-    url: str = Field(..., description="Target URL to inspect without live visits", example="https://pаypal.com/signin")
+    url: str = Field(
+        ...,
+        description="Target URL to inspect without live visits",
+        json_schema_extra={"example": "https://pаypal.com/signin"},
+    )
     inference_mode: str = Field(default="teacher_attention", description="'teacher_attention' (full explainability) or 'onnx_student' (ultra-low latency)")
 
 class ScanResponse(BaseModel):
@@ -33,13 +41,20 @@ class ScanResponse(BaseModel):
     confidence: float
     risk_score: float
     model_mode: str  # "teacher_attention" or "onnx_student"
+    model_version: str = "2.0.0"
     latency_ms: float
+    model_latency_ms: Optional[float] = None
     tokens: List[TokenItem]
     guards: GuardsBreakdown
     threat_indicators: List[str] = []
     created_at: str
 
     # Backward-compatible convenience fields for frontend / extension
+    inspected_url: Optional[str] = None
+    model_probability: Optional[float] = None
+    verdict_source: Optional[str] = "model"  # "model" | "guard_override"
+    override_reason: Optional[str] = None
+    query_redacted: bool = False
     is_phishing: bool
     phishing_probability: float
     threat_level: str
@@ -51,7 +66,7 @@ class ScanResponse(BaseModel):
     timestamp: str
 
 class BatchScanRequest(BaseModel):
-    urls: List[str] = Field(..., min_items=1, max_items=500)
+    urls: List[str] = Field(..., min_length=1, max_length=500)
     inference_mode: str = Field(default="onnx_student")
 
 class BatchScanResponse(BaseModel):

@@ -3,14 +3,74 @@ Database layer for TrackPhish Enhanced with MongoDB Atlas Integration.
 Supports live MongoDB Atlas (mongodb+srv://...) with automatic graceful fallback
 to an in-memory buffer if the network, DNS, or Atlas IP allowlist is offline.
 """
+import copy
+import hashlib
 import os
+import urllib.parse
 import uuid
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from .config import settings
 
 logger = logging.getLogger("trackphish.db")
+
+
+def redact_url_for_storage(raw_url: str) -> tuple[str, bool]:
+    """
+    Task 8.3 Privacy Redaction: replaces query parameter values (and any userinfo
+    passwords) with short salted/deterministic SHA-256 digests (`<hash8>`) before
+    persisting scan logs, batch jobs, or feedback to MongoDB / memory buffers.
+    """
+    if not raw_url or not isinstance(raw_url, str):
+        return raw_url, False
+    try:
+        parsed = urllib.parse.urlsplit(raw_url)
+    except Exception:
+        return raw_url, False
+
+    redacted = False
+    new_netloc = parsed.netloc
+    if parsed.password:
+        host_port = f"{parsed.hostname}:{parsed.port}" if parsed.port else (parsed.hostname or "")
+        user = parsed.username or "user"
+        new_netloc = f"{user}:[REDACTED]@{host_port}"
+        redacted = True
+
+    new_query = parsed.query
+    if parsed.query:
+        pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
+        redacted_pairs = []
+        for k, v in pairs:
+            if v:
+                digest = hashlib.sha256(v.encode("utf-8", errors="ignore")).hexdigest()[:8]
+                redacted_pairs.append((k, f"sha256_{digest}"))
+                redacted = True
+            else:
+                redacted_pairs.append((k, ""))
+        new_query = urllib.parse.urlencode(redacted_pairs)
+
+    if not redacted:
+        return raw_url, False
+    return urllib.parse.urlunsplit((parsed.scheme, new_netloc, parsed.path, new_query, "")), True
+
+
+def _redact_scan_doc(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Deep-copies and redacts sensitive query/password values inside a scan document before storage."""
+    clean = copy.deepcopy(doc)
+    was_redacted = False
+    for key in ("url", "normalized_url", "inspected_url"):
+        val = clean.get(key)
+        if val:
+            red_val, chg = redact_url_for_storage(val)
+            clean[key] = red_val
+            was_redacted = was_redacted or chg
+    if was_redacted:
+        clean["query_redacted"] = True
+        parsed_struct = clean.get("parsed_structure")
+        if isinstance(parsed_struct, dict) and parsed_struct.get("query"):
+            parsed_struct["query"] = "[REDACTED]"
+    return clean
 
 class DatabaseManager:
     """
@@ -90,10 +150,16 @@ class DatabaseManager:
             logger.warning("Index creation warning: %s", str(e))
 
     def get_health(self) -> Dict[str, Any]:
-        """Returns live connection health status."""
+        """Returns live connection health status, visibly flagging in-memory fallback."""
         return {
             "is_connected": self.is_connected,
             "backend": self.backend_type,
+            "using_in_memory_fallback": not self.is_connected,
+            "storage_warning": (
+                None
+                if self.is_connected
+                else "MongoDB Atlas unreachable — using temporary in-memory fallback buffer"
+            ),
             "database_name": settings.MONGODB_DB_NAME,
             "buffered_scans": len(self._mem_scan_logs) if not self.is_connected else self.db.scan_logs.count_documents({})
         }
@@ -103,16 +169,16 @@ class DatabaseManager:
     # =========================================================================
     def insert_scan_log(self, data: Dict[str, Any]) -> str:
         """
-        Inserts document into `scan_logs`.
+        Inserts privacy-redacted document into `scan_logs`.
         Schema fields:
           url, normalized_url, verdict, confidence, risk_score, model_mode,
           latency_ms, tokens [{token, weight, risk_tag}], guards, created_at
         """
-        doc = dict(data)
+        doc = _redact_scan_doc(data)
         doc_id = str(doc.get("id") or doc.get("_id") or uuid.uuid4())
         doc["id"] = doc_id
         doc["_id"] = doc_id
-        doc["created_at"] = doc.get("created_at") or datetime.utcnow().isoformat()
+        doc["created_at"] = doc.get("created_at") or datetime.now(timezone.utc).isoformat()
 
         if self.is_connected and self.db is not None:
             try:
@@ -184,16 +250,18 @@ class DatabaseManager:
     # =========================================================================
     def insert_batch_job(self, data: Dict[str, Any]) -> str:
         """
-        Inserts document into `batch_jobs`.
+        Inserts privacy-redacted document into `batch_jobs`.
         Schema fields:
           job_id, total_urls, phishing_count, legitimate_count, avg_latency_ms,
           status, results, created_at
         """
-        doc = dict(data)
+        doc = copy.deepcopy(data)
+        if isinstance(doc.get("results"), list):
+            doc["results"] = [_redact_scan_doc(r) for r in doc["results"]]
         job_id = doc.get("job_id") or str(uuid.uuid4())
         doc["job_id"] = job_id
         doc["_id"] = job_id
-        doc["created_at"] = doc.get("created_at") or datetime.utcnow().isoformat()
+        doc["created_at"] = doc.get("created_at") or datetime.now(timezone.utc).isoformat()
 
         if self.is_connected and self.db is not None:
             try:
@@ -227,15 +295,20 @@ class DatabaseManager:
     # =========================================================================
     def insert_feedback(self, data: Dict[str, Any]) -> str:
         """
-        Inserts document into `analyst_feedback`.
+        Inserts privacy-redacted document into `analyst_feedback`.
         Schema fields:
           scan_id, url, predicted_verdict, corrected_verdict, notes, created_at
         """
-        doc = dict(data)
+        doc = copy.deepcopy(data)
+        if doc.get("url"):
+            red_url, was_red = redact_url_for_storage(doc["url"])
+            doc["url"] = red_url
+            if was_red:
+                doc["query_redacted"] = True
         fb_id = str(doc.get("id") or uuid.uuid4())
         doc["id"] = fb_id
         doc["_id"] = fb_id
-        doc["created_at"] = doc.get("created_at") or datetime.utcnow().isoformat()
+        doc["created_at"] = doc.get("created_at") or datetime.now(timezone.utc).isoformat()
 
         if self.is_connected and self.db is not None:
             try:

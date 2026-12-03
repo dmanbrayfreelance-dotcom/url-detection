@@ -11,18 +11,29 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.core.config import settings
 from backend.core.db import get_db
 from backend.routers import scan, batch, analytics, logs, feedback
+from backend.services.inference_service import inference_service
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Task 8.1: Eagerly load trained PyTorch Teacher + INT8 ONNX Student once at startup
+    inference_service.warmup_models()
+    yield
+
 
 app = FastAPI(
     title="TrackPhish Enhanced API",
     description="Multi-Embedding Attention-Enhanced 1D CNN for Phishing URL Detection (IEEE TIFS 2025) with MongoDB Atlas",
-    version="1.0.0",
+    version="2.0.0",
     docs_url="/docs",
-    redoc_url="/redoc"
+    redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
 # CORS Setup
@@ -48,7 +59,8 @@ async def health_check():
     return {
         "status": "healthy",
         "service": "TrackPhish Enhanced Backend",
-        "database": health
+        "database": health,
+        "models": inference_service.get_model_status(),
     }
 
 # Check for production frontend build (e.g. Render / Docker single-service deployment)

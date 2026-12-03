@@ -47,3 +47,17 @@ frontend/build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Datasets (raw archives and processed splits)
+data/raw/
+data/processed/
+
+# Large ML artifacts & cached embeddings
+ml_pipeline/cache/
+ml_pipeline/artifacts/cache/
+ml_pipeline/artifacts/embeddings/*.npy
+ml_pipeline/artifacts/embeddings/*.npz
+ml_pipeline/artifacts/embeddings/*.model*
+ml_pipeline/embeddings/*.npz
+ml_pipeline/artifacts/checkpoints/*.pt
+ml_pipeline/artifacts/onnx/*.onnx

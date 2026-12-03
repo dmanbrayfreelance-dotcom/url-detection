@@ -6,18 +6,21 @@ from fastapi import APIRouter, HTTPException
 from typing import List
 from ..schemas.url_scan import FeedbackRequest, FeedbackResponse
 from ..services.feedback_service import feedback_service
+from ..services.url_validation import validate_and_normalize_url
 
 router = APIRouter(prefix="/feedback", tags=["Analyst Feedback Loop"])
 
 @router.post("", response_model=FeedbackResponse, summary="Submit analyst label correction to MongoDB")
 async def submit_feedback(req: FeedbackRequest):
-    if not req.url:
-        raise HTTPException(status_code=400, detail="URL cannot be empty")
+    try:
+        clean_url = validate_and_normalize_url(req.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     if req.corrected_verdict not in ["phishing", "legitimate"]:
         raise HTTPException(status_code=400, detail="corrected_verdict must be 'phishing' or 'legitimate'")
 
     saved = feedback_service.record_feedback(
-        url=req.url,
+        url=clean_url,
         predicted_verdict=req.predicted_verdict or "unknown",
         corrected_verdict=req.corrected_verdict,
         scan_id=req.scan_id,

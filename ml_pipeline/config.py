@@ -5,6 +5,9 @@ from pathlib import Path
 from pydantic import BaseModel
 from typing import List, Dict, Set
 
+# Global reproducibility seed
+SEED: int = 42
+
 # Base Paths
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
@@ -62,6 +65,11 @@ DEFAULT_MODEL_CONFIG = ModelConfig()
 # Known Free Hosting / Site Builders
 KNOWN_FREE_HOSTS: Set[str] = {
     "sites.google.com",
+    "docs.google.com",
+    "drive.google.com",
+    "script.google.com",
+    "storage.googleapis.com",
+    "forms.office.com",
     "wixsite.com",
     "wordpress.com",
     "weebly.com",
@@ -141,3 +149,10 @@ SUSPICIOUS_TLDS: Set[str] = {
     "xyz", "top", "cc", "tk", "ml", "ga", "cf", "gq", "work", "click", "buzz",
     "icu", "monster", "rest", "cam", "fit", "sbs", "cfd", "live-security", "support"
 }
+
+# Safe Short-URL Expansion & Optional Multilingual XLM-RoBERTa Settings
+import os
+ENABLE_SHORT_URL_EXPANSION: bool = os.getenv("ENABLE_SHORT_URL_EXPANSION", "true").lower() in ("1", "true", "yes")
+SHORT_URL_MAX_HOPS: int = 3
+SHORT_URL_TIMEOUT_SEC: float = 3.0
+ENABLE_XLMR_FOR_IDN: bool = os.getenv("ENABLE_XLMR_FOR_IDN", "false").lower() in ("1", "true", "yes")

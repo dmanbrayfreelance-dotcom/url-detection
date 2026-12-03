@@ -7,7 +7,7 @@ import io
 import csv
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any
 from .inference_service import inference_service
 from ..core.db import get_db
@@ -38,7 +38,7 @@ class BatchScannerService:
 
         total_elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
         avg_latency = round(total_elapsed_ms / max(1, len(results)), 2)
-        created_at = datetime.utcnow().isoformat()
+        created_at = datetime.now(timezone.utc).isoformat()
 
         job_doc = {
             "job_id": job_id,

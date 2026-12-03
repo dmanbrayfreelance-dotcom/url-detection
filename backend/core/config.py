@@ -2,10 +2,13 @@
 Backend environment and application settings with MongoDB Atlas support.
 """
 import os
+from pydantic import ConfigDict
 from pydantic_settings import BaseSettings
 from typing import List, Optional
 
 class Settings(BaseSettings):
+    model_config = ConfigDict(env_file=".env", extra="ignore", case_sensitive=True)
+
     PROJECT_NAME: str = "TrackPhish Enhanced API"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
@@ -41,10 +44,5 @@ class Settings(BaseSettings):
 
     # ML Inference Default
     DEFAULT_INFERENCE_MODE: str = "teacher_attention"  # or "onnx_student"
-
-    class Config:
-        env_file = ".env"
-        extra = "ignore"
-        case_sensitive = True
 
 settings = Settings()

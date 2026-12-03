@@ -107,7 +107,7 @@ export default function BatchScannerPanel() {
             Batch URL Threat Scanner
           </h2>
           <p className="text-xs text-gray-400 mt-1">
-            Bulk threat inspection using distilled ONNX student model (&lt;10ms/URL) or teacher model.
+            Bulk threat inspection using distilled ONNX INT8 student (0.09 MB / ~4ms model forward) or teacher attention.
           </p>
         </div>
 
@@ -118,7 +118,7 @@ export default function BatchScannerPanel() {
             onChange={(e) => setInferenceMode(e.target.value)}
             className="bg-transparent text-xs font-bold text-gray-900 focus:outline-none cursor-pointer"
           >
-            <option value="onnx_student">ONNX Student (&lt;10ms)</option>
+            <option value="onnx_student">ONNX INT8 Student (0.09 MB)</option>
             <option value="teacher_attention">Teacher Attention</option>
           </select>
         </div>

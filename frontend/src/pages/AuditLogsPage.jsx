@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { getAuditLogs } from "../api/trackphishApi";
+import { getAuditLogs, getBackendHealth } from "../api/trackphishApi";
 import TokenHeatmapView from "../components/TokenHeatmapView";
 import RiskBreakdownCard from "../components/RiskBreakdownCard";
 
 export default function AuditLogsPage() {
   const [logs, setLogs] = useState([]);
+  const [dbHealth, setDbHealth] = useState(null);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterVerdict, setFilterVerdict] = useState("all");
@@ -17,8 +18,12 @@ export default function AuditLogsPage() {
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const data = await getAuditLogs(100, 0);
+      const [data, health] = await Promise.all([
+        getAuditLogs(100, 0),
+        getBackendHealth().catch(() => null),
+      ]);
       setLogs(data);
+      if (health?.database) setDbHealth(health.database);
     } catch (e) {
       console.warn("Failed to load audit logs:", e);
     } finally {
@@ -45,7 +50,16 @@ export default function AuditLogsPage() {
               Security Audit Logs
             </h2>
             <p className="text-xs text-gray-400 mt-1">
-              Historical timeline of scanned URLs, model verdicts, and attention logs from MongoDB Atlas.
+              Historical timeline of scanned URLs with query-string values redacted before persistence.
+              {dbHealth?.using_in_memory_fallback ? (
+                <span className="ml-2 text-amber-700 font-bold">
+                  (Temporary In-Memory Buffer Active)
+                </span>
+              ) : dbHealth?.is_connected ? (
+                <span className="ml-2 text-emerald-700 font-bold">
+                  (MongoDB Atlas Connected)
+                </span>
+              ) : null}
             </p>
           </div>
 
