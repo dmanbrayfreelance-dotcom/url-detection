@@ -16,6 +16,19 @@ This repository implements the base architecture along with **five major algorit
 
 ---
 
+## 🧾 Latest Audit Summary (2026-12-01)
+
+Full report: [audit-reports/PROJECT_AUDIT_REPORT.md](audit-reports/PROJECT_AUDIT_REPORT.md). It supersedes the conclusions of audit reports 01–09 below.
+
+- **Abstract compliance (30 items):** 10 complete · 10 partial · 8 missing · 2 unverified.
+- **Base paper reproduction:** not yet reproduced. The architecture is in place, but the embeddings are hash-based placeholders, there is no training loop, and the saved `.pt`/`.onnx` files are placeholder markers.
+- **Enhancements:** path-aware guard PARTIAL (no safe short-URL expansion) · IDN/homoglyph PARTIAL (no XLM-R) · KD/ONNX MISSING · extension/dashboard PARTIAL.
+- **Performance:** the 95.41% / 98.55% figures come from the IEEE paper and have not been verified for this project. The saved metrics come from 32 sample URLs.
+- **Critical bug:** `ml_pipeline/preprocessing/free_host_analyzer.py:17` references an undefined `Tuple_Bool_Match`, so the backend fails to import on Python 3.10/3.11.
+- **Verdict:** not ready for submission yet. See §8 of the report for prioritized pending tasks.
+
+---
+
 ## 📋 Comprehensive Audit Documentation
 
 A rigorous, evidence-based academic and engineering audit was performed across all modules of TrackPhish Enhanced. The 9 formal audit reports are available in the [`audit-reports/`](audit-reports/) directory:
