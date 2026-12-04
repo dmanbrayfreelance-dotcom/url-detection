@@ -1,0 +1,241 @@
+{
+  "elapsed_sec": 67.59,
+  "ext_dev_split": {
+    "raw_parquet_rows": 7658,
+    "after_overlap_removal": 5430,
+    "ext_dev_train_rows": 4613,
+    "ext_dev_train_pos_pct": 45.2,
+    "ext_dev_val_rows": 817,
+    "ext_dev_val_pos_pct": 44.31,
+    "host_overlap_with_external_benchmark": 0,
+    "host_overlap_with_phiusiil": 0
+  },
+  "paper_teacher_logits_cached": {
+    "train": [
+      24000
+    ],
+    "val": [
+      3000
+    ],
+    "test": [
+      3000
+    ],
+    "external_benchmark": [
+      3739
+    ]
+  },
+  "enhancement_verification": {
+    "free_hosting_benign_fp_check": {
+      "total": 5,
+      "errors": 5,
+      "accuracy": 0.0,
+      "items": [
+        {
+          "url": "https://sites.google.com/view/university-robotics-club/home",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://johndoe.github.io/portfolio/projects",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://opensource-notes.wordpress.com/2025/01/linux-tips",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://campus-art-club.weebly.com/gallery.html",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://research-lab.netlify.app/publications",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        }
+      ]
+    },
+    "free_hosting_phish_tp_check": {
+      "total": 5,
+      "errors": 0,
+      "accuracy": 1.0,
+      "items": [
+        {
+          "url": "https://sites.google.com/view/paypal-account-verify-now",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://microsoft-login-check.wixsite.com/office365",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://apple-icloud-unlock.blogspot.com/signin",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://secure-chase-update.firebaseapp.com/login",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://amazon-billing-verify.web.app/auth",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        }
+      ]
+    },
+    "multilingual_benign_fp_check": {
+      "total": 5,
+      "errors": 5,
+      "accuracy": 0.0,
+      "items": [
+        {
+          "url": "https://\u4f8b\u3048.\u30c6\u30b9\u30c8/\u30db\u30fc\u30e0",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://m\u00fcnchen.de/rathaus",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://xn--mnchen-3ya.de/info",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435/\u0433\u043b\u0430\u0432\u043d\u0430\u044f",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        },
+        {
+          "url": "https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631/index",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": false
+        }
+      ]
+    },
+    "homoglyph_phish_tp_check": {
+      "total": 5,
+      "errors": 0,
+      "accuracy": 1.0,
+      "items": [
+        {
+          "url": "https://p\u0430ypal.com/signin",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "http://xn--pple-43d.com/login",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://mi\u0441rosoft.com/verify",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://g\u03bf\u03bfgle.com/security",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        },
+        {
+          "url": "https://\u0430mazon-support.com/update",
+          "model_prob": 1.0,
+          "final_prob": 1.0,
+          "is_phishing": true,
+          "verdict_source": "model",
+          "override_reason": null,
+          "match_expected": true
+        }
+      ]
+    },
+    "ssrf_shortener_safety": {
+      "shortener_flagged_offline": true,
+      "loopback_ssrf_blocked": "disabled_by_config"
+    }
+  }
+}

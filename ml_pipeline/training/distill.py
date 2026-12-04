@@ -94,16 +94,21 @@ def train_distilled_student(
     for p in teacher_model.parameters():
         p.requires_grad = False
 
-    static_ext = StaticEmbeddingExtractor()
-    trans_ext = ContextualTransformerExtractor(device=str(device))
-    train_base = TrackPhishDataset("train", static_ext, trans_ext)
-    val_base = TrackPhishDataset("val", static_ext, trans_ext)
+    train_base = TrackPhishDataset("train", mode="enhanced")
+    val_base = TrackPhishDataset("val", mode="enhanced")
 
-    print("--> Computing frozen Enhanced Teacher logits for train & val splits...")
-    t_logits_start = time.perf_counter()
-    train_t_logits = compute_teacher_logits(teacher_model, train_base, batch_size=batch_size, device=str(device))
-    val_t_logits = compute_teacher_logits(teacher_model, val_base, batch_size=batch_size, device=str(device))
-    print(f"    Precomputed teacher logits in {time.perf_counter() - t_logits_start:.2f}s")
+    t_tr_p = ARTIFACTS_DIR / "cache" / "teacher_logits_train.npy"
+    t_va_p = ARTIFACTS_DIR / "cache" / "teacher_logits_val.npy"
+    if t_tr_p.exists() and t_va_p.exists():
+        print("--> Reusing precomputed Enhanced Teacher logits from cache...")
+        train_t_logits = np.load(t_tr_p).astype(np.float32)
+        val_t_logits = np.load(t_va_p).astype(np.float32)
+    else:
+        print("--> Computing frozen Enhanced Teacher logits for train & val splits...")
+        t_logits_start = time.perf_counter()
+        train_t_logits = compute_teacher_logits(teacher_model, train_base, batch_size=batch_size, device=str(device))
+        val_t_logits = compute_teacher_logits(teacher_model, val_base, batch_size=batch_size, device=str(device))
+        print(f"    Precomputed teacher logits in {time.perf_counter() - t_logits_start:.2f}s")
 
     n_pos = float((train_base.labels == 1).sum())
     n_neg = float((train_base.labels == 0).sum())
@@ -112,8 +117,9 @@ def train_distilled_student(
     train_loader = DataLoader(DistillDataset(train_base, train_t_logits), batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(DistillDataset(val_base, val_t_logits), batch_size=batch_size, shuffle=False, num_workers=0)
 
+    input_dim = int(train_base[0][0].shape[-1])
     student_kwargs = {
-        "input_dim": DEFAULT_MODEL_CONFIG.total_embedding_dim,
+        "input_dim": input_dim,
         "student_filters": DEFAULT_MODEL_CONFIG.student_filters,
         "kernel_size": DEFAULT_MODEL_CONFIG.student_kernel,
         "student_dim": DEFAULT_MODEL_CONFIG.student_dim,
@@ -489,9 +495,7 @@ def run_phase7_pipeline(
     mgr_fp32.ensure_ready()
     mgr_int8.ensure_ready()
 
-    static_ext = StaticEmbeddingExtractor()
-    trans_ext = ContextualTransformerExtractor(device="cpu")
-    test_ds = TrackPhishDataset("test", static_ext, trans_ext)
+    test_ds = TrackPhishDataset("test", mode="enhanced")
     teacher_model = load_teacher_checkpoint(teacher_ckpt, device="cpu")
 
     # Task 7.4: 100-URL Parity Check

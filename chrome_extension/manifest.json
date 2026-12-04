@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "TrackPhish Enhanced | Zero-Visit URL Shield",
-  "version": "2.0.0",
-  "description": "Zero-live-visit phishing URL detection with token attention explainability heatmaps and distilled INT8 ONNX inference.",
+  "version": "2.1.0",
+  "description": "Zero-live-visit phishing URL detection with offline browser-local INT8 ONNX inference and token attention heatmaps.",
   "permissions": [
     "activeTab",
     "storage"
@@ -12,6 +12,9 @@
     "http://127.0.0.1:8000/*",
     "https://url-detection-4faf.onrender.com/*"
   ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Scan URL with TrackPhish Enhanced"

@@ -1,0 +1,177 @@
+{
+  "checkpoints": [
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\standalone_student.pt",
+      "size_bytes": 144302,
+      "sha256": "b44ff8af984396b5a6eebb91c71c96f062a3615bf7022079278c5515f844863c"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\standalone_student_nodistill.pt",
+      "size_bytes": 144516,
+      "sha256": "3079e68e18579abf66d2569964a423a81807d1a70c8ef8118cd6dbda1695bb9c"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\standalone_student_v2.pt",
+      "size_bytes": 144411,
+      "sha256": "e85d7169bb25fdb9e30b995d0abae374acbfd4933f4eab0b1c6230d9da731d1c"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\trackphish_student.pt",
+      "size_bytes": 394777,
+      "sha256": "d54a6750920855dec40cd60d5ee648482248d0e3aa595eb2184b195d779c0ab3"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_enhanced.pt",
+      "size_bytes": 2183087,
+      "sha256": "66746f1446fd5c5521e19e9b7c06d07891943ab9b71c286314a4fcd644ae2f14"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_paper.pt",
+      "size_bytes": 2010401,
+      "sha256": "304a653d42b0ba6143526f757b7d3bcff16096f51d5e4f8a39682c5d2a272155"
+    }
+  ],
+  "onnx": [
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\standalone_student_fp32.onnx",
+      "size_bytes": 142361,
+      "sha256": "dcb9fc18dc9102aff0f5f14a76b2f532eb5655ca49bd28f6f88aa85ce3ed4442"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\standalone_student_int8.onnx",
+      "size_bytes": 42469,
+      "sha256": "878ad71b6a4fa71fa80f5dd06d10b1933632f97d559686d775745c9e58a02447"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\standalone_student_v2_fp32.onnx",
+      "size_bytes": 142361,
+      "sha256": "f467c777b45876377581a5a022f5affdf3a8c2f2dab4bc10a712b2e744888707"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\standalone_student_v2_int8.onnx",
+      "size_bytes": 42469,
+      "sha256": "16387c0e96407db2aa41af7a225700ab21f7256b6aa429f1b64666dd40aef5df"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\trackphish_student.onnx",
+      "size_bytes": 392961,
+      "sha256": "eeca316346117ebe5509bdfa8b5846f9b1eacda9fb07618578efc623a03f54cb"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\onnx\\trackphish_student_int8.onnx",
+      "size_bytes": 103634,
+      "sha256": "18eb11f35b23452a105514c3ca27c3eafc8709909ab5db5ec50e8e0fcb1cca23"
+    }
+  ],
+  "embeddings": [
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\fasttext.model",
+      "size_bytes": 22181851,
+      "sha256": "b3fb23670292cc2e74a3a9178a480bbc0bdb57987a53246aa37b71880bea930b"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\fasttext_enhanced.model",
+      "size_bytes": 22219820,
+      "sha256": "6d7241791893a896605c92c11e040eee733d72504ff309a77cc595e9b42b7953"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\glove_100d.npz",
+      "size_bytes": 997578,
+      "sha256": "7cf4c51fed0a74be468c15ee3d13cff069d7648d4a7f037037ac4eab331c95f3"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\glove_enhanced_100d.npz",
+      "size_bytes": 1013813,
+      "sha256": "efd4becf90239d32acf35f2f91f16ad7a3107bc10a6913f122a6c1726521dfa9"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\transformer_extraction_metadata.json",
+      "size_bytes": 2961,
+      "sha256": "fa5919e226d7166b6eb543ccdb7090f80dcdcd2c75472d8fcb151ef131cc7fb4"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\transformer_pca.npz",
+      "size_bytes": 405390,
+      "sha256": "24aba4f153db024cbecde4c15b78422285132e6583325a93452f7d8da215f8b5"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\transformer_pca_enhanced.npz",
+      "size_bytes": 556954,
+      "sha256": "ff60f00368d4c8aa88741c0ced57d4a6857b69e2fed1e1430abfb62ba3ed52db"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\word2vec.model",
+      "size_bytes": 2181644,
+      "sha256": "d93c566fc1ca4871443a77da0cee86e489ca4902b7be51cba1aaf3d72a3dadf6"
+    },
+    {
+      "path": "ml_pipeline\\artifacts\\embeddings\\word2vec_enhanced.model",
+      "size_bytes": 2219613,
+      "sha256": "2409c0fa9e38361e30a74a79b0c7cb01920a57051d20389d114dedb1d6faf54a"
+    }
+  ],
+  "datasets_processed": [
+    {
+      "path": "data\\processed\\ext_dev_train.csv",
+      "size_bytes": 269270,
+      "sha256": "ec395814ba12fe5f687c9268c3a83b98a258566a4c1e680ea7b50e3718b28088"
+    },
+    {
+      "path": "data\\processed\\ext_dev_val.csv",
+      "size_bytes": 45602,
+      "sha256": "8d1953a687b38356e4e93df560db919ff249be13a5ae816dced37d24f5ba5e0a"
+    },
+    {
+      "path": "data\\processed\\external_benchmark.csv",
+      "size_bytes": 244205,
+      "sha256": "9a86aca7ea9e03006dd0ab5d5f52e9d5b031e94bd77dfad13bbeb2f3e7b13a65"
+    },
+    {
+      "path": "data\\processed\\fresh_external_benchmark.csv",
+      "size_bytes": 183391,
+      "sha256": "fab58bc7726447b5a87a24071c83e464b22346ff8522a6c12899cfeca3a82008"
+    },
+    {
+      "path": "data\\processed\\test.csv",
+      "size_bytes": 109736,
+      "sha256": "22cf568a03c4ec8f30eedc44d4a1da4c1447a7407b2ca83197c7a29891918124"
+    },
+    {
+      "path": "data\\processed\\train.csv",
+      "size_bytes": 893493,
+      "sha256": "43b680a02f2a3c3801fccfaaa89aa8613d3ba8f18a9a25d6625fec8988eeeda0"
+    },
+    {
+      "path": "data\\processed\\val.csv",
+      "size_bytes": 108102,
+      "sha256": "64115541efe6aabefefad858cd51fdf66c80f2c0305ce5d4123b6bb22892db33"
+    }
+  ],
+  "chrome_extension_assets": [
+    {
+      "path": "chrome_extension\\models\\standalone_student_int8.onnx",
+      "size_bytes": 42469,
+      "sha256": "878ad71b6a4fa71fa80f5dd06d10b1933632f97d559686d775745c9e58a02447"
+    },
+    {
+      "path": "chrome_extension\\models\\standalone_student_v2_int8.onnx",
+      "size_bytes": 42469,
+      "sha256": "16387c0e96407db2aa41af7a225700ab21f7256b6aa429f1b64666dd40aef5df"
+    },
+    {
+      "path": "chrome_extension\\vendor\\ort-wasm-simd-threaded.mjs",
+      "size_bytes": 24738,
+      "sha256": "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3"
+    },
+    {
+      "path": "chrome_extension\\vendor\\ort-wasm-simd-threaded.wasm",
+      "size_bytes": 14848852,
+      "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+    },
+    {
+      "path": "chrome_extension\\vendor\\ort.wasm.min.mjs",
+      "size_bytes": 53725,
+      "sha256": "c21d9c326d453a4a61398270c804d5979e118540597cb0c07f7b3d64e6098234"
+    }
+  ]
+}

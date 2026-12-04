@@ -10,7 +10,7 @@ const isProductionRemote = !isLocalHost && (import.meta.env?.PROD || Boolean(hos
 
 const DEFAULT_REMOTE_API = "https://url-detection-4faf.onrender.com/api/v1";
 const DEFAULT_LOCAL_API =
-  isBrowser && window.location.port === "8000" ? "/api/v1" : "http://127.0.0.1:8000/api/v1";
+  isBrowser && !["5173", "4173", "3000"].includes(window.location.port) ? "/api/v1" : "http://127.0.0.1:8000/api/v1";
 
 const API_BASE_URL = isLocalHost
   ? DEFAULT_LOCAL_API

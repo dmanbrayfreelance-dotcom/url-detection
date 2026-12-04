@@ -56,9 +56,8 @@ def test_onnx_runtime_matches_pytorch_within_1e3_on_100_urls():
     mgr_fp32 = DistillationManager(onnx_dir=ONNX_DIR, prefer_int8=False, require_int8=False)
     mgr_int8 = DistillationManager(onnx_dir=ONNX_DIR, prefer_int8=True, require_int8=True)
 
-    static_ext = StaticEmbeddingExtractor()
-    trans_ext = ContextualTransformerExtractor(device="cpu")
-    test_ds = TrackPhishDataset("test", static_ext, trans_ext)
+    mode = "enhanced" if getattr(student, "input_dim", 428) == 476 else "paper"
+    test_ds = TrackPhishDataset("test", mode=mode)
 
     xs, auxs = [], []
     for i in range(100):

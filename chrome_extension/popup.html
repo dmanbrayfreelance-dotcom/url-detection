@@ -197,8 +197,9 @@
     <div style="flex:1;">
       <label class="input-label">Inference Mode</label>
       <select id="modeSelect" class="url-input">
-        <option value="onnx_student">ONNX INT8 Student</option>
-        <option value="teacher_attention">Teacher Attention</option>
+        <option value="browser_local_onnx">Browser-Local INT8 ONNX (Offline)</option>
+        <option value="onnx_student">Backend ONNX INT8 Student</option>
+        <option value="teacher_attention">Backend Teacher Attention</option>
       </select>
     </div>
   </div>
@@ -233,6 +234,6 @@
     Multi-Embedding Scaled Dot-Product Attention 1D CNN
   </div>
 
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

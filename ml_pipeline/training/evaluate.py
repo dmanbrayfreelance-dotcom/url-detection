@@ -330,26 +330,42 @@ def run_evaluation(batch_size: int = 64) -> Dict:
     base_metrics, base_scores = train_and_eval_tfidf_baseline(train_urls, train_labels, test_urls, test_labels)
     print(f"    [Baseline TF-IDF+LR] Acc={base_metrics['accuracy']*100:.2f}% | Prec={base_metrics['precision']*100:.2f}% | Rec={base_metrics['recall']*100:.2f}% | F1={base_metrics['f1_score']*100:.2f}% | FPR={base_metrics['false_positive_rate']*100:.2f}% | AUC={base_metrics['roc_auc']:.4f}")
 
-    # Load test embedding dataset once
-    static_ext = StaticEmbeddingExtractor()
-    trans_ext = ContextualTransformerExtractor(device=device)
-    test_ds = TrackPhishDataset("test", static_ext, trans_ext)
+    # Load test embedding datasets once per track (paper=428d, enhanced=476d)
+    test_ds_paper = TrackPhishDataset("test", mode="paper")
+    test_ds_enh = TrackPhishDataset("test", mode="enhanced")
+    ext_urls, ext_labels = load_urls_and_labels("external_benchmark")
+    ext_ds_paper = TrackPhishDataset("external_benchmark", mode="paper")
+    ext_ds_enh = TrackPhishDataset("external_benchmark", mode="enhanced")
 
-    # 2. Paper Teacher Variant (aux_dim=0)
-    print("--> Evaluating TrackPhish Paper Teacher (aux_dim=0, model-only)...")
+    # 2. Paper Teacher Variant (428d, aux_dim=0)
+    print("--> Evaluating TrackPhish Paper Teacher (428d, aux_dim=0, model-only)...")
     paper_model = load_teacher_checkpoint(CHECKPOINTS_DIR / "trackphish_teacher_paper.pt", device=device)
-    paper_scores, paper_sec = predict_teacher_on_dataset(paper_model, test_ds, use_aux=False, batch_size=batch_size, device=device)
+    paper_scores, paper_sec = predict_teacher_on_dataset(paper_model, test_ds_paper, use_aux=False, batch_size=batch_size, device=device)
     paper_metrics = compute_classification_metrics(test_labels, paper_scores, threshold=0.5)
     paper_metrics["test_eval_sec"] = round(paper_sec, 2)
     print(f"    [Paper Teacher]      Acc={paper_metrics['accuracy']*100:.2f}% | Prec={paper_metrics['precision']*100:.2f}% | Rec={paper_metrics['recall']*100:.2f}% | F1={paper_metrics['f1_score']*100:.2f}% | FPR={paper_metrics['false_positive_rate']*100:.2f}% | AUC={paper_metrics['roc_auc']:.4f}")
 
-    # 3. Enhanced Teacher Variant (aux_dim=6)
-    print("--> Evaluating TrackPhish Enhanced Teacher (aux_dim=6, model-only)...")
+    # 3. Enhanced Teacher Variant (476d with XLM-R + delimiter-preserving tokens + aux_dim=6)
+    print("--> Evaluating TrackPhish Enhanced Teacher (476d, aux_dim=6, model-only)...")
     enh_model = load_teacher_checkpoint(CHECKPOINTS_DIR / "trackphish_teacher_enhanced.pt", device=device)
-    enh_scores, enh_sec = predict_teacher_on_dataset(enh_model, test_ds, use_aux=True, batch_size=batch_size, device=device)
+    enh_scores, enh_sec = predict_teacher_on_dataset(enh_model, test_ds_enh, use_aux=True, batch_size=batch_size, device=device)
     enh_metrics = compute_classification_metrics(test_labels, enh_scores, threshold=0.5)
     enh_metrics["test_eval_sec"] = round(enh_sec, 2)
     print(f"    [Enhanced Teacher]   Acc={enh_metrics['accuracy']*100:.2f}% | Prec={enh_metrics['precision']*100:.2f}% | Rec={enh_metrics['recall']*100:.2f}% | F1={enh_metrics['f1_score']*100:.2f}% | FPR={enh_metrics['false_positive_rate']*100:.2f}% | AUC={enh_metrics['roc_auc']:.4f}")
+
+    # External Benchmark evaluation (n=3,739 zero-overlap external URLs)
+    ext_base_metrics, _ = train_and_eval_tfidf_baseline(train_urls, train_labels, ext_urls, ext_labels)
+    ext_paper_scores, _ = predict_teacher_on_dataset(paper_model, ext_ds_paper, use_aux=False, batch_size=batch_size, device=device)
+    ext_enh_scores, _ = predict_teacher_on_dataset(enh_model, ext_ds_enh, use_aux=True, batch_size=batch_size, device=device)
+    ext_guard_metrics, _ = evaluate_teacher_with_guards(ext_urls, ext_labels, ext_enh_scores, threshold=0.5)
+    external_summary = {
+        "split": "data/processed/external_benchmark.csv",
+        "samples": len(ext_labels),
+        "baseline_tfidf_lr": ext_base_metrics,
+        "trackphish_teacher_paper": compute_classification_metrics(ext_labels, ext_paper_scores, threshold=0.5),
+        "trackphish_teacher_enhanced": compute_classification_metrics(ext_labels, ext_enh_scores, threshold=0.5),
+        "trackphish_teacher_enhanced_with_guards": ext_guard_metrics,
+    }
 
     # 4. Enhanced Teacher + Phase 6 Security Guards (unified make_url_decision, offline guards only)
     print("--> Evaluating TrackPhish Enhanced Teacher + Rule Guards (make_url_decision, offline)...")
@@ -378,6 +394,7 @@ def run_evaluation(batch_size: int = 64) -> Dict:
         "with_guards_comparison_included": True,
         "threshold": 0.5,
         "models": models_summary,
+        "external_benchmark": external_summary,
         "ieee_paper_reported": {
             "source": "Kondaiah et al., IEEE TIFS 2025 (121,966 URLs, 80/20 split)",
             "accuracy": 0.9541,

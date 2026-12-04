@@ -7,147 +7,139 @@
   "lr": 0.001,
   "weight_decay": 0.0001,
   "pos_weight": 2.29489,
-  "total_training_sec": 6396.53,
+  "total_training_sec": 3144.93,
   "variants": {
     "paper": {
       "variant": "paper",
       "aux_dim": 0,
-      "best_epoch": 6,
-      "best_val_loss": 0.40718,
-      "checkpoint_path": "C:\\Users\\Welcome\\Desktop\\Final Projects\\Maheshwari\\Code Files\\trackphish-enhanced\\ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_paper.pt",
+      "best_epoch": 4,
+      "best_val_loss": 0.41088,
+      "checkpoint_path": "F:\\Projects\\url-detection\\ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_paper.pt",
       "checkpoint_bytes": 2010401,
-      "epochs_completed": 9,
+      "epochs_completed": 7,
       "history": [
         {
           "epoch": 1,
-          "train_loss": 0.46728,
-          "train_acc": 0.89175,
-          "val_loss": 0.41936,
-          "val_acc": 0.912,
-          "epoch_sec": 171.28
+          "train_loss": 0.46866,
+          "train_acc": 0.89338,
+          "val_loss": 0.42533,
+          "val_acc": 0.909,
+          "epoch_sec": 246.52
         },
         {
           "epoch": 2,
-          "train_loss": 0.41449,
-          "train_acc": 0.90733,
-          "val_loss": 0.41097,
-          "val_acc": 0.90533,
-          "epoch_sec": 256.41
+          "train_loss": 0.41568,
+          "train_acc": 0.91021,
+          "val_loss": 0.42168,
+          "val_acc": 0.904,
+          "epoch_sec": 111.64
         },
         {
           "epoch": 3,
-          "train_loss": 0.39608,
-          "train_acc": 0.91167,
-          "val_loss": 0.40948,
-          "val_acc": 0.91333,
-          "epoch_sec": 298.39
+          "train_loss": 0.39857,
+          "train_acc": 0.9125,
+          "val_loss": 0.42809,
+          "val_acc": 0.904,
+          "epoch_sec": 103.81
         },
         {
           "epoch": 4,
-          "train_loss": 0.3814,
-          "train_acc": 0.91525,
-          "val_loss": 0.41625,
-          "val_acc": 0.90367,
-          "epoch_sec": 295.23
+          "train_loss": 0.38602,
+          "train_acc": 0.91421,
+          "val_loss": 0.41088,
+          "val_acc": 0.906,
+          "epoch_sec": 201.27
         },
         {
           "epoch": 5,
-          "train_loss": 0.36799,
-          "train_acc": 0.91604,
-          "val_loss": 0.42271,
-          "val_acc": 0.894,
-          "epoch_sec": 2701.94
+          "train_loss": 0.37141,
+          "train_acc": 0.92017,
+          "val_loss": 0.41387,
+          "val_acc": 0.90067,
+          "epoch_sec": 220.15
         },
         {
           "epoch": 6,
-          "train_loss": 0.36105,
-          "train_acc": 0.91754,
-          "val_loss": 0.40718,
-          "val_acc": 0.91033,
-          "epoch_sec": 179.21
+          "train_loss": 0.36637,
+          "train_acc": 0.91887,
+          "val_loss": 0.41722,
+          "val_acc": 0.90467,
+          "epoch_sec": 223.84
         },
         {
           "epoch": 7,
-          "train_loss": 0.34517,
-          "train_acc": 0.92333,
-          "val_loss": 0.41674,
-          "val_acc": 0.89967,
-          "epoch_sec": 249.34
-        },
-        {
-          "epoch": 8,
-          "train_loss": 0.33573,
-          "train_acc": 0.92504,
-          "val_loss": 0.4456,
-          "val_acc": 0.91233,
-          "epoch_sec": 311.72
-        },
-        {
-          "epoch": 9,
-          "train_loss": 0.32433,
-          "train_acc": 0.92608,
-          "val_loss": 0.43923,
-          "val_acc": 0.898,
-          "epoch_sec": 380.07
+          "train_loss": 0.35831,
+          "train_acc": 0.92079,
+          "val_loss": 0.43838,
+          "val_acc": 0.904,
+          "epoch_sec": 221.22
         }
       ]
     },
     "enhanced": {
       "variant": "enhanced",
       "aux_dim": 6,
-      "best_epoch": 3,
-      "best_val_loss": 0.4142,
-      "checkpoint_path": "C:\\Users\\Welcome\\Desktop\\Final Projects\\Maheshwari\\Code Files\\trackphish-enhanced\\ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_enhanced.pt",
-      "checkpoint_bytes": 2010479,
-      "epochs_completed": 6,
+      "best_epoch": 4,
+      "best_val_loss": 0.01822,
+      "checkpoint_path": "F:\\Projects\\url-detection\\ml_pipeline\\artifacts\\checkpoints\\trackphish_teacher_enhanced.pt",
+      "checkpoint_bytes": 2183087,
+      "epochs_completed": 7,
       "history": [
         {
           "epoch": 1,
-          "train_loss": 0.46943,
-          "train_acc": 0.88762,
-          "val_loss": 0.43351,
-          "val_acc": 0.915,
-          "epoch_sec": 400.67
+          "train_loss": 0.06291,
+          "train_acc": 0.99029,
+          "val_loss": 0.02462,
+          "val_acc": 0.99833,
+          "epoch_sec": 148.46
         },
         {
           "epoch": 2,
-          "train_loss": 0.41599,
-          "train_acc": 0.9105,
-          "val_loss": 0.41796,
-          "val_acc": 0.91533,
-          "epoch_sec": 357.98
+          "train_loss": 0.02367,
+          "train_acc": 0.99821,
+          "val_loss": 0.02174,
+          "val_acc": 0.99833,
+          "epoch_sec": 135.04
         },
         {
           "epoch": 3,
-          "train_loss": 0.39371,
-          "train_acc": 0.91304,
-          "val_loss": 0.4142,
-          "val_acc": 0.91367,
-          "epoch_sec": 233.06
+          "train_loss": 0.0199,
+          "train_acc": 0.99846,
+          "val_loss": 0.02356,
+          "val_acc": 0.99833,
+          "epoch_sec": 283.99
         },
         {
           "epoch": 4,
-          "train_loss": 0.38131,
-          "train_acc": 0.91463,
-          "val_loss": 0.41936,
-          "val_acc": 0.90533,
-          "epoch_sec": 189.4
+          "train_loss": 0.02237,
+          "train_acc": 0.99842,
+          "val_loss": 0.01822,
+          "val_acc": 0.99833,
+          "epoch_sec": 198.4
         },
         {
           "epoch": 5,
-          "train_loss": 0.36887,
-          "train_acc": 0.91712,
-          "val_loss": 0.41875,
-          "val_acc": 0.90267,
-          "epoch_sec": 179.52
+          "train_loss": 0.02131,
+          "train_acc": 0.99817,
+          "val_loss": 0.02467,
+          "val_acc": 0.998,
+          "epoch_sec": 246.29
         },
         {
           "epoch": 6,
-          "train_loss": 0.35667,
-          "train_acc": 0.92046,
-          "val_loss": 0.41626,
-          "val_acc": 0.90233,
-          "epoch_sec": 188.69
+          "train_loss": 0.02457,
+          "train_acc": 0.99775,
+          "val_loss": 0.01872,
+          "val_acc": 0.99867,
+          "epoch_sec": 323.3
+        },
+        {
+          "epoch": 7,
+          "train_loss": 0.02193,
+          "train_acc": 0.99792,
+          "val_loss": 0.0209,
+          "val_acc": 0.99833,
+          "epoch_sec": 235.72
         }
       ]
     }

@@ -40,8 +40,9 @@ def test_real_checkpoints_exist_and_load():
         assert model.aux_dim == exp_aux
 
         # Verify forward inference with 3 real tokens and 125 padded positions
-        x = np.zeros((128, 428), dtype=np.float32)
-        x[:3] = np.random.default_rng(42).normal(size=(3, 428)).astype(np.float32)
+        in_dim = getattr(model, "input_dim", 428)
+        x = np.zeros((128, in_dim), dtype=np.float32)
+        x[:3] = np.random.default_rng(42).normal(size=(3, in_dim)).astype(np.float32)
         aux = np.zeros(6, dtype=np.float32) if exp_aux > 0 else None
         prob, attn = model.predict_url(x, aux)
         assert 0.0 < prob < 1.0

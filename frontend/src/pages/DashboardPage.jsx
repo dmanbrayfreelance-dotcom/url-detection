@@ -67,6 +67,11 @@ export default function DashboardPage({ onNavigate, onQuickScan }) {
 
   const evalData = benchmarks?.evaluation;
   const distillData = benchmarks?.distillation_benchmark;
+  const v2Data = benchmarks?.standalone_student_v2;
+  const v2Test = v2Data?.splits?.test?.v2_standalone_int8_val_th;
+  const v2Ext = v2Data?.splits?.external_benchmark?.v2_standalone_int8_val_th;
+  const v2Fresh = v2Data?.splits?.fresh_external_benchmark?.v2_standalone_int8_val_th;
+  const v2Lat = v2Data?.e2e_cpu_latency_int8;
   const ourEnh = evalData?.models?.trackphish_teacher_enhanced;
   const ourGuard = evalData?.models?.trackphish_teacher_enhanced_with_guards;
   const ourStudentFp32 = distillData?.variants?.student_onnx_fp32;
@@ -131,7 +136,7 @@ export default function DashboardPage({ onNavigate, onQuickScan }) {
             System Evaluation &amp; Live Telemetry
           </h2>
           <p className="text-xs text-gray-400 mt-0.5">
-            Loaded live from `metrics.json`, `distillation_benchmark.json`, and `/analytics`.
+            Loaded live from `metrics.json`, `standalone_student_v2_report.json`, and `/analytics`.
           </p>
         </div>
 
@@ -172,38 +177,38 @@ export default function DashboardPage({ onNavigate, onQuickScan }) {
             </div>
           </div>
 
-          {/* Card 3: Distilled ONNX INT8 Accuracy & Size */}
+          {/* Card 3: Deployed Standalone Student V2 INT8 (Internal + External) */}
           <div className="bg-[#fcfdfd] border border-gray-100/90 rounded-[24px] p-4 flex flex-col items-center justify-between text-center min-h-[145px] shadow-sm">
             <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm">
               ⚡
             </div>
             <div>
               <span className="text-lg font-black text-emerald-700 block tracking-tight">
-                {pct(ourStudentInt8?.test_metrics?.accuracy)}
+                {pct(v2Ext?.accuracy ?? v2Test?.accuracy)}
               </span>
               <span className="text-[10px] text-gray-400 font-medium block leading-tight mt-0.5">
-                ONNX INT8 Student Acc
+                Student V2 INT8 (Ext Acc)
               </span>
               <span className="text-[9px] text-emerald-600 font-semibold block mt-0.5 font-mono">
-                FPR {pct(ourStudentInt8?.test_metrics?.false_positive_rate)} · {ourStudentInt8 ? `${ourStudentInt8.size_mb.toFixed(2)} MB` : "—"}
+                Test {pct(v2Test?.accuracy)} · Fresh {pct(v2Fresh?.accuracy)}
               </span>
             </div>
           </div>
 
-          {/* Card 4: Measured CPU Model Forward Latency vs E2E */}
+          {/* Card 4: Measured V2 INT8 End-to-End CPU Latency & Size */}
           <div className="bg-[#fcfdfd] border border-gray-100/90 rounded-[24px] p-4 flex flex-col items-center justify-between text-center min-h-[145px] shadow-sm">
             <div className="w-9 h-9 rounded-full bg-black text-white flex items-center justify-center text-sm">
               ⏱️
             </div>
             <div>
               <span className="text-lg font-black text-gray-900 block tracking-tight">
-                {ourStudentInt8 ? `${ourStudentInt8.model_only_latency.avg_ms.toFixed(2)} ms` : "—"}
+                {v2Lat ? `${v2Lat.avg_ms.toFixed(2)} ms` : "—"}
               </span>
               <span className="text-[10px] text-gray-400 font-medium block leading-tight mt-0.5">
-                INT8 Model Latency
+                V2 INT8 E2E CPU Latency
               </span>
               <span className="text-[9px] text-gray-500 font-mono block mt-0.5">
-                FP32 {ourStudentFp32 ? `${ourStudentFp32.model_only_latency.avg_ms.toFixed(2)}ms` : "—"} vs T {ourTeacherBench ? `${ourTeacherBench.model_only_latency.avg_ms.toFixed(1)}ms` : "—"}
+                p95 {v2Lat ? `${v2Lat.p95_ms.toFixed(2)}ms` : "—"} · {v2Data ? `${(v2Data.sizes_bytes.onnx_int8 / 1024).toFixed(1)} KB` : "41.5 KB"} @0.49
               </span>
             </div>
           </div>
@@ -339,13 +344,13 @@ export default function DashboardPage({ onNavigate, onQuickScan }) {
 
             <div className="bg-white rounded-[22px] p-4 border border-gray-100 shadow-xs flex flex-col justify-between">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-900">Distilled INT8 Runtime</span>
+                <span className="text-xs font-bold text-gray-900">Standalone V2 INT8 Edge Runtime</span>
                 <span className="text-[10px] font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                  {distillData ? `${distillData.end_to_end_pipeline.components_avg_ms.contextual_transformers_sequential.toFixed(0)} ms HF E2E` : "ONNX Ready"}
+                  {v2Lat ? `${v2Lat.avg_ms.toFixed(2)} ms E2E CPU` : "V2 INT8 Ready"}
                 </span>
               </div>
               <p className="text-[11px] text-gray-500 mt-2 leading-relaxed">
-                Strict INT8 ONNX (`0.09 MB`) vs PyTorch Teacher (`1.92 MB`) with measured model avg {ourStudentInt8 ? `${ourStudentInt8.model_only_latency.avg_ms.toFixed(2)} ms` : "—"} (p95 {ourStudentInt8 ? `${ourStudentInt8.model_only_latency.p95_ms.toFixed(2)} ms` : "—"}).
+                Deployed V2 INT8 ONNX (`42,469 B` @ `0.49`, ext AUC `{v2Ext ? v2Ext.roc_auc.toFixed(4) : "0.9620"}`, ext FPR `{pct(v2Ext?.false_positive_rate)}`). Feature-student INT8 model-only forward: {ourStudentInt8 ? `${ourStudentInt8.model_only_latency.avg_ms.toFixed(2)} ms` : "—"}.
               </p>
             </div>
           </div>

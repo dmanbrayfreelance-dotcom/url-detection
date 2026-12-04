@@ -224,30 +224,38 @@ class HomoglyphGuard:
             scripts_found.intersection({"Cyrillic", "Greek", "Arabic", "EastAsian", "Hebrew"})
         )
 
-        # Risk scoring
-        risk_score = 0.0
-        if has_punycode:
-            risk_score += 0.35
-        if has_mixed_script:
-            risk_score += 0.50
-        if confusable_count > 0:
-            char_ratio = confusable_count / max(1, total_chars)
-            risk_score += min(0.45, char_ratio * 0.9)
-
-        # Check if normalized domain matches a high-value targeted brand
+        # Risk scoring: distinguish genuine attacks (mixed scripts or brand spoofing)
+        # from legitimate single-script IDNs (pure Cyrillic, Arabic, CJK, or Latin diacritics).
         detected_target_brand = None
         norm_host = self._extract_hostname(normalized_ascii).lower()
         raw_host_lower = decoded_host.lower()
         for brand, legit_domains in TARGET_BRANDS.items():
             if brand in norm_host and brand not in raw_host_lower:
                 detected_target_brand = brand
-                risk_score = max(risk_score, 0.95)
                 break
             elif brand in norm_host:
                 is_legit = any(norm_host == legit or norm_host.endswith("." + legit) for legit in legit_domains)
                 if not is_legit and (confusable_count > 0 or has_mixed_script):
                     detected_target_brand = brand
-                    risk_score = max(risk_score, 0.90)
+                    break
+
+        is_attack = bool(has_mixed_script or detected_target_brand is not None)
+
+        risk_score = 0.0
+        if has_punycode:
+            risk_score += 0.35 if is_attack else 0.10
+        if has_mixed_script:
+            risk_score += 0.50
+        if is_attack and confusable_count > 0:
+            char_ratio = confusable_count / max(1, total_chars)
+            risk_score += min(0.45, char_ratio * 0.9)
+        if detected_target_brand is not None:
+            is_legit_raw = any(
+                raw_host_lower == l or raw_host_lower.endswith("." + l)
+                for l in TARGET_BRANDS.get(detected_target_brand, [])
+            )
+            if not is_legit_raw:
+                risk_score = max(risk_score, 0.92 if (brand_conf := (has_mixed_script or confusable_count > 0)) else 0.90)
 
         risk_score = min(1.0, risk_score)
 
@@ -260,6 +268,6 @@ class HomoglyphGuard:
             "substitutions": substitutions,
             "normalized_ascii": normalized_ascii,
             "homoglyph_risk_score": round(risk_score, 4),
-            "is_homoglyph_attack": has_mixed_script or confusable_count > 0 or detected_target_brand is not None,
+            "is_homoglyph_attack": is_attack,
             "detected_target_brand": detected_target_brand
         }

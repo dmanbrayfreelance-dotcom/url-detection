@@ -1,0 +1,208 @@
+{
+  "params": 35079,
+  "sizes_bytes": {
+    "pytorch_pt": 144302,
+    "onnx_fp32": 142361,
+    "onnx_int8": 42469
+  },
+  "parity": {
+    "fp32_max_logit_diff": 7.62939453125e-06,
+    "int8_max_prob_diff": 0.0012786779552698135
+  },
+  "no_distill_student": {
+    "train_sec": 298.15,
+    "val_threshold": 0.35,
+    "test_metrics_05": {
+      "total_samples": 3000,
+      "threshold": 0.5,
+      "accuracy": 0.9997,
+      "precision": 1.0,
+      "recall": 0.9989,
+      "f1_score": 0.9995,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9994,
+      "confusion_matrix": {
+        "tn": 2089,
+        "fp": 0,
+        "fn": 1,
+        "tp": 910
+      }
+    },
+    "test_metrics_val_th": {
+      "total_samples": 3000,
+      "threshold": 0.35,
+      "accuracy": 0.9997,
+      "precision": 1.0,
+      "recall": 0.9989,
+      "f1_score": 0.9995,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9994,
+      "confusion_matrix": {
+        "tn": 2089,
+        "fp": 0,
+        "fn": 1,
+        "tp": 910
+      }
+    },
+    "external_metrics_05": {
+      "total_samples": 3739,
+      "threshold": 0.5,
+      "accuracy": 0.4983,
+      "precision": 0.4973,
+      "recall": 0.9984,
+      "f1_score": 0.6639,
+      "false_positive_rate": 0.9947,
+      "roc_auc": 0.7172,
+      "confusion_matrix": {
+        "tn": 10,
+        "fp": 1873,
+        "fn": 3,
+        "tp": 1853
+      }
+    },
+    "external_metrics_val_th": {
+      "total_samples": 3739,
+      "threshold": 0.35,
+      "accuracy": 0.4983,
+      "precision": 0.4973,
+      "recall": 0.9984,
+      "f1_score": 0.6639,
+      "false_positive_rate": 0.9947,
+      "roc_auc": 0.7172,
+      "confusion_matrix": {
+        "tn": 10,
+        "fp": 1873,
+        "fn": 3,
+        "tp": 1853
+      }
+    }
+  },
+  "distilled_student_pytorch": {
+    "train_sec": 243.29,
+    "val_threshold": 0.3,
+    "test_metrics_05": {
+      "total_samples": 3000,
+      "threshold": 0.5,
+      "accuracy": 0.9997,
+      "precision": 1.0,
+      "recall": 0.9989,
+      "f1_score": 0.9995,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9995,
+      "confusion_matrix": {
+        "tn": 2089,
+        "fp": 0,
+        "fn": 1,
+        "tp": 910
+      }
+    },
+    "test_metrics_val_th": {
+      "total_samples": 3000,
+      "threshold": 0.3,
+      "accuracy": 0.9997,
+      "precision": 1.0,
+      "recall": 0.9989,
+      "f1_score": 0.9995,
+      "false_positive_rate": 0.0,
+      "roc_auc": 0.9995,
+      "confusion_matrix": {
+        "tn": 2089,
+        "fp": 0,
+        "fn": 1,
+        "tp": 910
+      }
+    },
+    "external_metrics_05": {
+      "total_samples": 3739,
+      "threshold": 0.5,
+      "accuracy": 0.4983,
+      "precision": 0.4973,
+      "recall": 0.9984,
+      "f1_score": 0.6639,
+      "false_positive_rate": 0.9947,
+      "roc_auc": 0.6779,
+      "confusion_matrix": {
+        "tn": 10,
+        "fp": 1873,
+        "fn": 3,
+        "tp": 1853
+      }
+    },
+    "external_metrics_val_th": {
+      "total_samples": 3739,
+      "threshold": 0.3,
+      "accuracy": 0.4983,
+      "precision": 0.4973,
+      "recall": 0.9984,
+      "f1_score": 0.6639,
+      "false_positive_rate": 0.9947,
+      "roc_auc": 0.6779,
+      "confusion_matrix": {
+        "tn": 10,
+        "fp": 1873,
+        "fn": 3,
+        "tp": 1853
+      }
+    }
+  },
+  "distilled_student_onnx_fp32_test_05": {
+    "total_samples": 3000,
+    "threshold": 0.5,
+    "accuracy": 0.9997,
+    "precision": 1.0,
+    "recall": 0.9989,
+    "f1_score": 0.9995,
+    "false_positive_rate": 0.0,
+    "roc_auc": 0.9995,
+    "confusion_matrix": {
+      "tn": 2089,
+      "fp": 0,
+      "fn": 1,
+      "tp": 910
+    }
+  },
+  "distilled_student_onnx_int8_test_05": {
+    "total_samples": 3000,
+    "threshold": 0.5,
+    "accuracy": 0.9997,
+    "precision": 1.0,
+    "recall": 0.9989,
+    "f1_score": 0.9995,
+    "false_positive_rate": 0.0,
+    "roc_auc": 0.9995,
+    "confusion_matrix": {
+      "tn": 2089,
+      "fp": 0,
+      "fn": 1,
+      "tp": 910
+    }
+  },
+  "distilled_student_onnx_int8_external_05": {
+    "total_samples": 3739,
+    "threshold": 0.5,
+    "accuracy": 0.4983,
+    "precision": 0.4973,
+    "recall": 0.9984,
+    "f1_score": 0.6639,
+    "false_positive_rate": 0.9947,
+    "roc_auc": 0.6782,
+    "confusion_matrix": {
+      "tn": 10,
+      "fp": 1873,
+      "fn": 3,
+      "tp": 1853
+    }
+  },
+  "e2e_cpu_latency_fp32": {
+    "n_urls": 200,
+    "avg_ms": 0.657,
+    "median_ms": 0.566,
+    "p95_ms": 1.1
+  },
+  "e2e_cpu_latency_int8": {
+    "n_urls": 200,
+    "avg_ms": 0.991,
+    "median_ms": 0.862,
+    "p95_ms": 1.527
+  }
+}

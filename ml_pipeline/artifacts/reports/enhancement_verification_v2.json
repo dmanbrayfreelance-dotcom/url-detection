@@ -1,0 +1,84 @@
+{
+  "free_hosting_benign": {
+    "n": 10,
+    "v1_with_guards_err": {
+      "errors": 10,
+      "acc": 0.0
+    },
+    "v2_with_guards_err": {
+      "errors": 6,
+      "acc": 0.4
+    },
+    "v2_model_only_err": {
+      "errors": 6,
+      "acc": 0.4
+    },
+    "guard_only_err": {
+      "errors": 0,
+      "acc": 1.0
+    }
+  },
+  "free_hosting_phish": {
+    "n": 10,
+    "v1_with_guards_err": {
+      "errors": 0,
+      "acc": 1.0
+    },
+    "v2_with_guards_err": {
+      "errors": 0,
+      "acc": 1.0
+    },
+    "v2_model_only_err": {
+      "errors": 0,
+      "acc": 1.0
+    },
+    "guard_only_err": {
+      "errors": 0,
+      "acc": 1.0
+    }
+  },
+  "multilingual_idn_benign": {
+    "n": 10,
+    "v1_with_guards_err": {
+      "errors": 10,
+      "acc": 0.0
+    },
+    "v2_with_guards_err": {
+      "errors": 8,
+      "acc": 0.2
+    },
+    "v2_model_only_err": {
+      "errors": 8,
+      "acc": 0.2
+    },
+    "guard_only_err": {
+      "errors": 0,
+      "acc": 1.0
+    }
+  },
+  "homoglyph_spoof_phish": {
+    "n": 10,
+    "v1_with_guards_err": {
+      "errors": 0,
+      "acc": 1.0
+    },
+    "v2_with_guards_err": {
+      "errors": 0,
+      "acc": 1.0
+    },
+    "v2_model_only_err": {
+      "errors": 1,
+      "acc": 0.9
+    },
+    "guard_only_err": {
+      "errors": 0,
+      "acc": 1.0
+    }
+  },
+  "shortener_ssrf": {
+    "bitly_detected": true,
+    "tinyurl_detected": true,
+    "loopback_127_0_0_1_blocked": "disabled_by_config",
+    "metadata_169_254_blocked": "disabled_by_config"
+  }
+}

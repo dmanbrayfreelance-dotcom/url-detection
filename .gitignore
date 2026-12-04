@@ -52,7 +52,7 @@ Thumbs.db
 data/raw/
 data/processed/
 
-# Large ML artifacts & cached embeddings
+# Large ML artifacts, cached embeddings & browser extension binary assets
 ml_pipeline/cache/
 ml_pipeline/artifacts/cache/
 ml_pipeline/artifacts/embeddings/*.npy
@@ -61,3 +61,6 @@ ml_pipeline/artifacts/embeddings/*.model*
 ml_pipeline/embeddings/*.npz
 ml_pipeline/artifacts/checkpoints/*.pt
 ml_pipeline/artifacts/onnx/*.onnx
+chrome_extension/vendor/
+chrome_extension/models/
+*.zip

@@ -1,0 +1,139 @@
+{
+  "splits": {
+    "train": {
+      "rows": 24000,
+      "paper_shape": [
+        24000,
+        128,
+        128
+      ],
+      "enhanced_shape": [
+        24000,
+        128,
+        176
+      ]
+    },
+    "val": {
+      "rows": 3000,
+      "paper_shape": [
+        3000,
+        128,
+        128
+      ],
+      "enhanced_shape": [
+        3000,
+        128,
+        176
+      ]
+    },
+    "test": {
+      "rows": 3000,
+      "paper_shape": [
+        3000,
+        128,
+        128
+      ],
+      "enhanced_shape": [
+        3000,
+        128,
+        176
+      ]
+    },
+    "external_benchmark": {
+      "rows": 3739,
+      "paper_shape": [
+        3739,
+        128,
+        128
+      ],
+      "enhanced_shape": [
+        3739,
+        128,
+        176
+      ]
+    }
+  },
+  "files": {
+    "trans_enh_external_benchmark.npy": {
+      "bytes": 168464512,
+      "sha256": "8849e4dba31470eeec23cf114e237017b1f66ab81e6a49c341c59fbc10175d6d"
+    },
+    "trans_enh_test.npy": {
+      "bytes": 135168128,
+      "sha256": "5c848ad77d7ef019f676680a05322871d8fcda20bed7fa8affd97b4e777f7148"
+    },
+    "trans_enh_train.npy": {
+      "bytes": 1081344128,
+      "sha256": "aa9b0651d3a2eddd6ae736883d347d9829ac43d27b0e6e863fdb5037214ce51a"
+    },
+    "trans_enh_val.npy": {
+      "bytes": 135168128,
+      "sha256": "8ccfdc7e5fd45db1b525993b3329c7d393878e377bf83219a44d392cc6b2c2fd"
+    },
+    "trans_external_benchmark.npy": {
+      "bytes": 122519680,
+      "sha256": "7bad92d41991b719c94aeb546750fb7a351c8a3f22606cdbbfdb60c6c62494cc"
+    },
+    "trans_test.npy": {
+      "bytes": 98304128,
+      "sha256": "442a5da73b9fdc9f59cd801ae5b3b87c6cda91befecb0d794748d129e8a149f8"
+    },
+    "trans_train.npy": {
+      "bytes": 786432128,
+      "sha256": "6729ec19adf3c4912a5ddd3e06f5ba10eb3bb9ba01b94d9c84d07f4c5f579e4c"
+    },
+    "trans_val.npy": {
+      "bytes": 98304128,
+      "sha256": "7006b305fc61b1581726f75d06d37dc584995d4434a69fe2352c76483abe8571"
+    },
+    "transformer_pca.npz": {
+      "bytes": 405390,
+      "sha256": "24aba4f153db024cbecde4c15b78422285132e6583325a93452f7d8da215f8b5"
+    },
+    "transformer_pca_enhanced.npz": {
+      "bytes": 556954,
+      "sha256": "ff60f00368d4c8aa88741c0ced57d4a6857b69e2fed1e1430abfb62ba3ed52db"
+    }
+  },
+  "tracks": {
+    "paper": [
+      {
+        "key": "bert",
+        "model": "bert-base-uncased",
+        "dim": 43
+      },
+      {
+        "key": "roberta",
+        "model": "roberta-base",
+        "dim": 43
+      },
+      {
+        "key": "gpt2",
+        "model": "gpt2",
+        "dim": 42
+      }
+    ],
+    "enhanced": [
+      {
+        "key": "bert",
+        "model": "bert-base-uncased",
+        "dim": 44
+      },
+      {
+        "key": "roberta",
+        "model": "roberta-base",
+        "dim": 44
+      },
+      {
+        "key": "gpt2",
+        "model": "gpt2",
+        "dim": 44
+      },
+      {
+        "key": "xlm_roberta",
+        "model": "xlm-roberta-base",
+        "dim": 44
+      }
+    ]
+  }
+}

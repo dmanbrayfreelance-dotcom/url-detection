@@ -35,7 +35,11 @@ class TokenExplainabilityEngine:
     @property
     def static_embedder(self) -> StaticEmbeddingExtractor:
         if self._static_embedder is None:
-            self._static_embedder = StaticEmbeddingExtractor(max_seq_len=self.max_seq_len)
+            in_dim = getattr(self._teacher_model, "input_dim", None)
+            if in_dim is None and self.checkpoint_path.exists():
+                in_dim = getattr(self.teacher_model, "input_dim", 428)
+            mode = "enhanced" if in_dim == 476 else "paper"
+            self._static_embedder = StaticEmbeddingExtractor(max_seq_len=self.max_seq_len, mode=mode)
         return self._static_embedder
 
     @static_embedder.setter
@@ -45,7 +49,11 @@ class TokenExplainabilityEngine:
     @property
     def trans_embedder(self) -> ContextualTransformerExtractor:
         if self._trans_embedder is None:
-            self._trans_embedder = ContextualTransformerExtractor(max_seq_len=self.max_seq_len)
+            in_dim = getattr(self._teacher_model, "input_dim", None)
+            if in_dim is None and self.checkpoint_path.exists():
+                in_dim = getattr(self.teacher_model, "input_dim", 428)
+            mode = "enhanced" if in_dim == 476 else "paper"
+            self._trans_embedder = ContextualTransformerExtractor(max_seq_len=self.max_seq_len, mode=mode)
         return self._trans_embedder
 
     @trans_embedder.setter
@@ -84,14 +92,20 @@ class TokenExplainabilityEngine:
 
         # 2. Tokenization & Lexical / Homoglyph Guards on inspected URL
         token_objects = self.sanitizer.tokenize_url(inspected_url, remove_stopwords=False, keep_delimiters=True)
-        token_strings = self.sanitizer.get_token_strings(inspected_url)
+        in_dim = getattr(self.teacher_model, "input_dim", 428)
+        use_enhanced_toks = in_dim == 476
+        token_strings = (
+            self.sanitizer.get_enhanced_token_strings(inspected_url)
+            if use_enhanced_toks
+            else self.sanitizer.get_token_strings(inspected_url)
+        )
         homoglyph_res = self.homoglyph_guard.analyze(inspected_url)
         lexical_res = self.lexical_analyzer.analyze(inspected_url, parsed)
 
         # 3. Embedding extraction
         static_seq = self.static_embedder.extract_static_sequence(token_strings)  # [128, 300]
-        trans_seq = self.trans_embedder.extract_contextual_sequence(token_strings, raw_url=inspected_url)  # [128, 128]
-        combined_embeddings = np.concatenate([static_seq, trans_seq], axis=-1)  # [128, 428]
+        trans_seq = self.trans_embedder.extract_contextual_sequence(token_strings, raw_url=inspected_url)  # [128, 128 or 176]
+        combined_embeddings = np.concatenate([static_seq, trans_seq], axis=-1)
 
         # 4. Auxiliary feature vector
         aux_features = np.array([
@@ -122,17 +136,22 @@ class TokenExplainabilityEngine:
         # 6. Map raw trained model attention weights from model-input tokens back onto token_objects
         annotated_tokens: List[Dict[str, Any]] = []
         raw_weights = [0.0] * len(token_objects)
-        m_idx = 0
-        for i, tok_obj in enumerate(token_objects):
-            if (
-                m_idx < len(token_strings)
-                and not tok_obj.get("is_stopword", False)
-                and tok_obj.get("category") != "delimiter"
-                and tok_obj["token"].lower() == token_strings[m_idx].lower()
-            ):
-                if m_idx < len(attention_weights):
-                    raw_weights[i] = float(attention_weights[m_idx])
-                m_idx += 1
+        if use_enhanced_toks:
+            for i, tok_obj in enumerate(token_objects):
+                if i < len(attention_weights) and tok_obj.get("category") != "delimiter":
+                    raw_weights[i] = float(attention_weights[i])
+        else:
+            m_idx = 0
+            for i, tok_obj in enumerate(token_objects):
+                if (
+                    m_idx < len(token_strings)
+                    and not tok_obj.get("is_stopword", False)
+                    and tok_obj.get("category") != "delimiter"
+                    and tok_obj["token"].lower() == token_strings[m_idx].lower()
+                ):
+                    if m_idx < len(attention_weights):
+                        raw_weights[i] = float(attention_weights[m_idx])
+                    m_idx += 1
         max_raw_w = max(raw_weights) if raw_weights else 0.0
 
         for i, tok_obj in enumerate(token_objects):

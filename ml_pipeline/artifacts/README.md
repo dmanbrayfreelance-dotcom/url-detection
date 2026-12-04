@@ -34,15 +34,12 @@ python -m ml_pipeline.data.prepare_dataset --target-total 30000 --seed 42
 
 ### 3. Contextual Transformer Projections & Split Caches (`embeddings/`, `cache/`)
 - **Files:**
-  - `embeddings/transformer_pca.npz` (training-only covariance PCA: `768 -> 43/43/42` = `128d` across `distilbert-base-uncased`, `distilroberta-base`, `distilgpt2`)
-  - `cache/trans_{train,val,test}.npy` (`float16` contextual sequence memmaps `[N, 128, 128]`)
-  - `cache/labels_{train,val,test}.npy`, `cache/extraction_manifest.json`, `cache/transformer_extract_ckpt.json`
+  - `embeddings/transformer_pca.npz` (`bert-base-uncased`, `roberta-base`, `gpt2` -> `43/43/42` = `128d` Paper track) & `embeddings/transformer_pca_enhanced.npz` (`+ xlm-roberta-base` `44d` -> `176d` Enhanced track)
+  - `cache/trans_{train,val,test,external_benchmark}.npy` & `cache/trans_enh_*.npy` (`float16` contextual sequence memmaps)
+  - `cache/labels_*.npy`, `cache/paper_teacher_logits_*.npy`, `cache/teacher_logits_*.npy`, `cache/extraction_manifest.json`
 - **Regenerate:**
-  - **Recommended (GPU):** Open and run [`colab_extract_transformers.ipynb`](../../colab_extract_transformers.ipynb), then sync `transformer_pca.npz` into `ml_pipeline/artifacts/embeddings/` and `trans_*.npy`, `labels_*.npy`, and JSON manifests into `ml_pipeline/artifacts/cache/`.
-  - **Local CPU Benchmark / Fallback:**
-    ```bash
-    python -m ml_pipeline.embeddings.extract_transformers --benchmark 200
-    ```
+  - **Recommended (GPU):** Open and run [`colab_extract_transformers.ipynb`](../../colab_extract_transformers.ipynb), then extract `trackphish_colab_artifacts.zip` into `ml_pipeline/artifacts/`.
+  - **Local HF Live Weights Cache:** Pre-download `bert-base-uncased`, `roberta-base`, `gpt2`, `xlm-roberta-base` via HuggingFace Hub, or set `HF_HUB_OFFLINE=1` once cached.
 
 ### 4. Auxiliary Feature Caches & Teacher Checkpoints (`cache/`, `checkpoints/`)
 - **Files:**
@@ -56,8 +53,11 @@ python -m ml_pipeline.data.prepare_dataset --target-total 30000 --seed 42
   ```
 
 ### 5. Held-Out Evaluation Reports & Metadata (`reports/`, `checkpoints/model_metadata.json`)
-- **Files:**
-  - `reports/metrics.json` (TF-IDF LR baseline, Paper Teacher, Enhanced Teacher, Enhanced + Offline Guards, plus separated IEEE paper reported metrics)
+- **Regenerate Standalone V2 INT8 (Deployed Edge & Backend Default):**
+  ```bash
+  python -m ml_pipeline.training.distill_standalone_v2 --epochs 15 --batch-size 64
+  ```
+  Exports `checkpoints/standalone_student_v2.pt`, `onnx/standalone_student_v2_fp32.onnx`, `onnx/standalone_student_v2_int8.onnx` (`42,469 B`, SHA-256 `16387C0E96407DB2AA41AF7A225700AB21F7256B6AA429F1B64666DD40AEF5DF`), synced to `chrome_extension/models/standalone_student_v2_int8.onnx`.
   - `reports/confusion_matrix.png`, `reports/roc_curve.png`
   - `checkpoints/model_metadata.json`
 - **Regenerate:**
@@ -75,3 +75,28 @@ python -m ml_pipeline.data.prepare_dataset --target-total 30000 --seed 42
   ```bash
   python -m ml_pipeline.training.distill --epochs 12 --batch-size 64
   ```
+
+---
+
+## 7. Artifact Distribution & Fresh-Clone Restoration Strategy
+
+Git keeps tracked files lean (`~3.73 MB`, `138` files) by excluding large checkpoints, ONNX binaries, embeddings, processed CSV splits, multi-GB memmap caches, and the `14.16 MB` Chrome extension WASM runtime via [`.gitignore`](../../.gitignore).
+
+| Component | Local Files Outside Git | Size | Option A (Bundle Restore) | Option B (Fresh Regeneration) |
+|---|---|---|---|---|
+| **Datasets** | `data/processed/{train,val,test,ext_dev_*,*external_benchmark}.csv` | `1.77 MB` | Extract archive & verify | `python -m ml_pipeline.data.prepare_dataset --target-total 30000 --seed 42` |
+| **Embeddings** | `ml_pipeline/artifacts/embeddings/{word2vec,fasttext,glove*,transformer_pca*}` | `49.38 MB` | Extract archive & verify | `python -m ml_pipeline.embeddings.train_static` (+ Colab PCA) |
+| **Transformer Caches** | `ml_pipeline/artifacts/cache/{trans_*,static_*,aux_*,*logits*}.npy` | `~7.7 GB` | Extract Colab zip / rerun | Run [`colab_extract_transformers.ipynb`](../../colab_extract_transformers.ipynb) |
+| **Checkpoints** | `ml_pipeline/artifacts/checkpoints/*.pt` | `4.79 MB` | Extract archive & verify | `python -m ml_pipeline.training.train --epochs 10 --batch-size 64` |
+| **ONNX Models** | `ml_pipeline/artifacts/onnx/*.onnx` (`V1`, `V2`, Feature Student) | `0.83 MB` | Extract archive & verify | `python -m ml_pipeline.training.distill_standalone_v2 --epochs 15 --batch-size 64` |
+| **Chrome Extension Assets** | `chrome_extension/models/*.onnx` + `chrome_extension/vendor/ort*` | `14.32 MB` | Extract archive & verify | Copy `standalone_student_v2_int8.onnx` to `chrome_extension/models/` + install `onnxruntime-web` WASM files into `chrome_extension/vendor/` |
+
+* **Distributable Release Bundle (`56.02 MB` / `58,739,519` B, SHA-256 `21beb58c9d1d5ad0c561176d4685129d46003d114815fca215ae5c051ffdd78a`):**
+  ```bash
+  python -m ml_pipeline.artifacts.manage_artifacts --pack trackphish_runtime_artifacts_v2.zip
+  ```
+* **Verify Restored Bundle Checksums (`33/33` files against `artifact_checksums.json`):**
+  ```bash
+  python -m ml_pipeline.artifacts.manage_artifacts --verify
+  ```
+* **Optional Teacher-Mode Pretrained HF Dependencies (`~2.17 GB`):** `onnx_student` (V2 INT8) and `chrome_extension/` work 100% offline from `trackphish_runtime_artifacts_v2.zip`; live `teacher_attention` scans on new URLs additionally download `bert-base-uncased`, `roberta-base`, `gpt2`, and `xlm-roberta-base` into the HuggingFace cache once (then set `HF_HUB_OFFLINE=1`).

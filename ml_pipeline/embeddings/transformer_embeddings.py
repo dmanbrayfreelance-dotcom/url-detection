@@ -28,9 +28,15 @@ EMBEDDINGS_DIR = ARTIFACTS_DIR / "embeddings"
 CACHE_DIR = ARTIFACTS_DIR / "cache"
 
 MODEL_SPECS: List[Tuple[str, str, int, int, int, bool]] = [
-    ("distilbert", "distilbert-base-uncased", 43, 0, 43, False),
-    ("distilroberta", "distilroberta-base", 43, 43, 86, True),
-    ("distilgpt2", "distilgpt2", 42, 86, 128, True),
+    ("bert", "bert-base-uncased", 43, 0, 43, False),
+    ("roberta", "roberta-base", 43, 43, 86, True),
+    ("gpt2", "gpt2", 42, 86, 128, True),
+]
+ENHANCED_MODEL_SPECS: List[Tuple[str, str, int, int, int, bool]] = [
+    ("bert", "bert-base-uncased", 44, 0, 44, False),
+    ("roberta", "roberta-base", 44, 44, 88, True),
+    ("gpt2", "gpt2", 44, 88, 132, True),
+    ("xlm_roberta", "xlm-roberta-base", 44, 132, 176, False),
 ]
 XLMR_MODEL_NAME = "xlm-roberta-base"
 
@@ -92,43 +98,49 @@ class ContextualTransformerExtractor:
 
     def __init__(
         self,
-        transformer_dim: int = DEFAULT_MODEL_CONFIG.transformer_dim,
+        transformer_dim: Optional[int] = None,
         max_seq_len: int = DEFAULT_MODEL_CONFIG.max_sequence_length,
-        max_subwords: int = 64,
+        max_subwords: int = 256,
         embeddings_dir: Optional[Path] = None,
         cache_dir: Optional[Path] = None,
         device: Optional[str] = None,
         keep_models_loaded: bool = False,
         enable_xlmr: Optional[bool] = None,
         xlmr_model_name: str = XLMR_MODEL_NAME,
+        mode: str = "paper",
     ):
-        self.transformer_dim = transformer_dim
+        self.mode = mode if mode in ("paper", "enhanced") else "paper"
+        self.specs = MODEL_SPECS if self.mode == "paper" else ENHANCED_MODEL_SPECS
+        self.transformer_dim = transformer_dim or (128 if self.mode == "paper" else 176)
         self.max_seq_len = max_seq_len
         self.max_subwords = max_subwords
         self.embeddings_dir = Path(embeddings_dir) if embeddings_dir else EMBEDDINGS_DIR
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR
         self.device = torch.device(device if device else ("cuda" if torch.cuda.is_available() else "cpu"))
         self.keep_models_loaded = keep_models_loaded
-        self.enable_xlmr = ENABLE_XLMR_FOR_IDN if enable_xlmr is None else enable_xlmr
+        self.enable_xlmr = (False if self.mode == "enhanced" else (ENABLE_XLMR_FOR_IDN if enable_xlmr is None else enable_xlmr))
         self.xlmr_model_name = xlmr_model_name
         self._xlmr_projection: Optional[np.ndarray] = None
 
-        self.pca_path = self.embeddings_dir / "transformer_pca.npz"
+        pca_filename = "transformer_pca.npz" if self.mode == "paper" else "transformer_pca_enhanced.npz"
+        self.pca_path = self.embeddings_dir / pca_filename
         if not self.pca_path.exists():
             raise FileNotFoundError(
                 f"Missing PCA artifact: {self.pca_path}. "
-                f"Run Colab extraction (`colab_extract_transformers.ipynb`) and sync `transformer_pca.npz`."
+                f"Run Colab extraction (`colab_extract_transformers.ipynb`) and sync `{pca_filename}`."
             )
 
         pca_data = np.load(self.pca_path)
         self.pca_params: Dict[str, Tuple[np.ndarray, np.ndarray]] = {}
-        for key, _, out_dim, _, _, _ in MODEL_SPECS:
+        for key, _, out_dim, _, _, _ in self.specs:
             mean_k = f"{key}_mean"
             comp_k = f"{key}_components"
             if mean_k not in pca_data or comp_k not in pca_data:
                 raise KeyError(f"Missing '{mean_k}' or '{comp_k}' in {self.pca_path}")
             mean_arr = pca_data[mean_k].astype(np.float32)
             comp_arr = pca_data[comp_k].astype(np.float32)
+            if comp_arr.shape == (out_dim, 768):
+                comp_arr = comp_arr.T
             assert mean_arr.shape == (768,) and comp_arr.shape == (768, out_dim)
             self.pca_params[key] = (mean_arr, comp_arr)
 
@@ -164,12 +176,13 @@ class ContextualTransformerExtractor:
         return tokenizer, model
 
     def load_split_cache(self, split_name: str) -> np.ndarray:
-        """Loads memory-mapped float16 transformer cache [N, 128, 128] for train/val/test."""
-        cache_path = self.cache_dir / f"trans_{split_name}.npy"
+        """Loads memory-mapped float16 transformer cache [N, 128, D] for a split."""
+        prefix = "trans" if self.mode == "paper" else "trans_enh"
+        cache_path = self.cache_dir / f"{prefix}_{split_name}.npy"
         if not cache_path.exists():
             raise FileNotFoundError(
                 f"Missing cached transformer split: {cache_path}. "
-                f"Sync `trans_{split_name}.npy` from Colab into `{self.cache_dir}`."
+                f"Sync `{prefix}_{split_name}.npy` from Colab into `{self.cache_dir}`."
             )
         return np.load(cache_path, mmap_mode="r")
 
@@ -224,7 +237,18 @@ class ContextualTransformerExtractor:
         ]
         out_arr = np.zeros((len(clean_batch), self.max_seq_len, self.transformer_dim), dtype=np.float32)
 
-        for key, hf_name, _, col_start, col_end, add_prefix in MODEL_SPECS:
+        specs = getattr(self, "specs", None)
+        if specs is None:
+            if hasattr(self, "pca_params") and "distilbert" in self.pca_params:
+                specs = [
+                    ("distilbert", "distilbert-base-uncased", 43, 0, 43, False),
+                    ("distilroberta", "distilroberta-base", 43, 43, 86, True),
+                    ("distilgpt2", "distilgpt2", 42, 86, 128, True),
+                ]
+            else:
+                specs = MODEL_SPECS
+
+        for key, hf_name, _, col_start, col_end, add_prefix in specs:
             mean_vec, comps = self.pca_params[key]
             pooled = self._run_encoder_pooled(key, hf_name, add_prefix, clean_batch)
             for b_idx, toks in enumerate(clean_batch):

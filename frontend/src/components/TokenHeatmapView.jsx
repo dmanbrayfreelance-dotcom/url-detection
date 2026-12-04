@@ -64,10 +64,14 @@ export default function TokenHeatmapView({ scanData }) {
           <div className="flex items-center gap-2 flex-wrap">
             <span className="w-2.5 h-2.5 rounded-full bg-black animate-pulse" />
             <h3 className="text-base font-extrabold text-gray-900 tracking-tight">
-              Token-Level Attention Heatmap
+              {inference_mode === "onnx_student"
+                ? "Student V2 Token & Guard Salience"
+                : "Token-Level Attention Heatmap"}
             </h3>
             <span className="text-[10px] font-bold bg-gray-100 text-gray-700 px-2.5 py-0.5 rounded-full border border-gray-200">
-              v{model_version || "2.0.0"} · Trained Attention
+              {inference_mode === "onnx_student"
+                ? `v${model_version || "2.0.0"} · Standalone V2 Guard Salience (th 0.49)`
+                : `v${model_version || "2.0.0"} · Trained Attention`}
             </span>
             {verdict_source && (
               <span
@@ -82,7 +86,9 @@ export default function TokenHeatmapView({ scanData }) {
             )}
           </div>
           <p className="text-xs text-gray-400 mt-0.5">
-            Heatmap colors show raw Trained Fusion Attention weights (α_t); security guard hits are rendered separately as a toggleable overlay.
+            {inference_mode === "onnx_student"
+              ? "Standalone Student V2 classifies from scheme/www.-canonicalized characters + 6 guard risk features (no Transformer attention weights); switch to Teacher Attention for α_t weights."
+              : "Heatmap colors show raw Trained Fusion Attention weights (α_t); security guard hits are rendered separately as a toggleable overlay."}
           </p>
         </div>
 
@@ -172,7 +178,7 @@ export default function TokenHeatmapView({ scanData }) {
                 title={
                   hasRuleOverlay
                     ? `Model Weight: ${(w * 100).toFixed(1)}% | Guard Overlay: ${(t.rule_reasons || []).join("; ")}`
-                    : `Trained Model Attention Weight: ${(w * 100).toFixed(1)}%`
+                    : `${inference_mode === "onnx_student" ? "Student V2 Guard Salience" : "Trained Model Attention Weight"}: ${(w * 100).toFixed(1)}%`
                 }
               >
                 <span className="font-semibold">{t.token}</span>
@@ -205,7 +211,7 @@ export default function TokenHeatmapView({ scanData }) {
                 className={`cursor-pointer px-1 py-0.5 rounded transition-colors ${
                   hasRuleOverlay ? "border-b-2 border-dashed border-purple-600" : ""
                 } ${isSelected ? "ring-2 ring-black" : "hover:brightness-95"}`}
-                title={`Token: ${t.token} | Model Attention: ${(w * 100).toFixed(1)}%${
+                title={`Token: ${t.token} | ${inference_mode === "onnx_student" ? "Student Guard Salience" : "Model Attention"}: ${(w * 100).toFixed(1)}%${
                   hasRuleOverlay ? " | Guard Rule Flagged" : ""
                 }`}
               >
@@ -219,7 +225,9 @@ export default function TokenHeatmapView({ scanData }) {
       {/* Heatmap Legend */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 pt-2 border-t border-gray-100">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="text-gray-400 font-semibold">Trained Model Attention Share:</span>
+          <span className="text-gray-400 font-semibold">
+            {inference_mode === "onnx_student" ? "Student V2 Token Salience:" : "Trained Model Attention Share:"}
+          </span>
           <span className="inline-flex items-center gap-1.5 font-medium">
             <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
             <span className="text-red-700">Peak (≥75% max)</span>
@@ -288,9 +296,9 @@ export default function TokenHeatmapView({ scanData }) {
               )}
             </div>
             <div className="mt-2 space-y-1 text-[11px] opacity-90">
-              <p>• <strong>Multi-Embedding:</strong> Word2Vec + FastText + GloVe (300d) + DistilBERT/RoBERTa/GPT-2 PCA (128d) = 428d</p>
+              <p>• <strong>Multi-Embedding:</strong> Word2Vec + FastText + GloVe (300d) + BERT/RoBERTa/GPT-2/XLM-R PCA (176d) = 476d + Aux(6)</p>
               <p>• <strong>Attention:</strong> Scaled Dot-Product Fusion Attention Q, K, V (raw α_t)</p>
-              <p>• <strong>Measured CPU Benchmark:</strong> 14.59 ms model forward (1.92 MB) | 89.97% Acc / 81.92% F1</p>
+              <p>• <strong>Measured CPU Benchmark:</strong> 4.43 ms model forward (2.08 MB, ~3.60 s E2E HF) | 99.97% Acc / 99.95% F1 (test.csv)</p>
             </div>
           </div>
 
@@ -305,7 +313,7 @@ export default function TokenHeatmapView({ scanData }) {
             <div className="flex items-center justify-between pb-1.5 border-b border-white/20">
               <span className="font-extrabold flex items-center gap-1.5">
                 <span>⚡</span>
-                <span>Student Model (ONNX INT8 Quantized)</span>
+                <span>Standalone Student V2 (ONNX INT8, Deployed)</span>
               </span>
               {inference_mode === "onnx_student" && (
                 <span className="text-[9px] bg-emerald-500 text-white font-black px-2 py-0.5 rounded-full">
@@ -314,9 +322,9 @@ export default function TokenHeatmapView({ scanData }) {
               )}
             </div>
             <div className="mt-2 space-y-1 text-[11px] opacity-90">
-              <p>• <strong>Distillation:</strong> α · T² · BCE_soft + (1-α) · BCE (T=3.0, α=0.6)</p>
-              <p>• <strong>Quantization:</strong> Dynamic QUInt8 (`trackphish_student_int8.onnx`, 0.09 MB / 88.6K params)</p>
-              <p>• <strong>Measured CPU Benchmark:</strong> 4.00 ms INT8 / 2.40 ms FP32 model forward (~3.6s E2E w/ HF encoders) | 90.43% Acc / 82.66% F1</p>
+              <p>• <strong>Distillation:</strong> Paper Teacher logits + hostname-disjoint ext dev data, scheme/www. canonicalization (th 0.49)</p>
+              <p>• <strong>Quantization:</strong> Dynamic QUInt8 (`standalone_student_v2_int8.onnx`, 42,469 B / 35.1K params)</p>
+              <p>• <strong>Measured Benchmarks:</strong> 0.96 ms E2E CPU (0.59 ms WASM) | 90.40% test · 89.54% ext · 79.14% fresh Acc</p>
             </div>
           </div>
         </div>
@@ -326,13 +334,13 @@ export default function TokenHeatmapView({ scanData }) {
           <div className="mt-2 p-4 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-700 space-y-2">
             <span className="font-bold text-gray-900 block">🔬 Neural Pipeline Flow (TrackPhish Enhanced v2.0.0):</span>
             <div className="font-mono text-[11px] bg-white p-3 rounded-lg border border-gray-200 space-y-1 overflow-x-auto">
-              <div>[Input URL] ➔ Validation (≤2048 chars, http/https) + Tokenization &amp; Stopword Stripping</div>
+              <div>[Input URL] ➔ Validation (≤2048 chars, http/https) + Delimiter-Preserving Tokenization</div>
               <div>[Static Space] ➔ Word2Vec (100d) + FastText Subwords (100d) + Co-occurrence GloVe (100d)</div>
-              <div>[Transformer Space] ➔ DistilBERT (43d) + DistilRoBERTa (43d) + DistilGPT-2 (42d) via train-only PCA (128d)</div>
-              <div>[Concatenation] ➔ Fused Tensor E [128 × 428-dim] + 6-dim Aux Risk Vector</div>
+              <div>[Transformer Space] ➔ BERT (43d) + RoBERTa (43d) + GPT-2 (42d) + XLM-R (44d) via train-only PCA (176d)</div>
+              <div>[Concatenation] ➔ Fused Tensor E [128 × 476-dim] + 6-dim Aux Risk Vector</div>
               <div>[Fusion Attention] ➔ Masked Scaled Dot-Product Softmax((Q · K^T) / √d_k) · V (Model Token Weights α_t)</div>
               <div>[Security Guard Overlay] ➔ Homoglyph IDN, Free-Host Path &amp; Lexical Entropy via unified make_url_decision()</div>
-              <div>[Edge Student] ➔ Distilled Conv1D(64) + Linear(96) exported to ONNX FP32 (0.34 MB) &amp; INT8 (0.09 MB)</div>
+              <div>[Deployed Edge Student V2] ➔ Canonicalized Char-CNN + Aux(6) exported to ONNX INT8 (`42,469 B`, `0.96 ms` CPU)</div>
             </div>
           </div>
         )}
@@ -364,7 +372,9 @@ export default function TokenHeatmapView({ scanData }) {
               <span className="font-bold text-gray-800 capitalize">{selectedToken.category}</span>
             </div>
             <div>
-              <span className="text-gray-400 block text-[11px]">Trained Attention Weight</span>
+              <span className="text-gray-400 block text-[11px]">
+                {inference_mode === "onnx_student" ? "Student Guard Salience" : "Trained Attention Weight"}
+              </span>
               <span className="font-mono font-bold text-gray-900">
                 {getTokenWeight(selectedToken).toFixed(4)} ({(getTokenWeight(selectedToken) * 100).toFixed(1)}%)
               </span>

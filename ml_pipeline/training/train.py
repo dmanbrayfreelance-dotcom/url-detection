@@ -97,37 +97,59 @@ def precompute_or_load_aux_features(split: str, urls: List[str]) -> np.ndarray:
     return aux
 
 
+def precompute_or_load_static_cache(split: str, mode: str = "paper") -> np.ndarray:
+    """Materializes [N, 128, 300] float16 static embeddings as a memory-mapped .npy file once per split/mode."""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_path = CACHE_DIR / f"static_{mode}_{split}.npy"
+    urls, _ = load_urls_and_labels(split)
+    seq_len = DEFAULT_MODEL_CONFIG.max_sequence_length
+    if cache_path.exists():
+        arr = np.load(cache_path, mmap_mode="r")
+        if arr.shape == (len(urls), seq_len, 300):
+            return arr
+
+    t0 = time.perf_counter()
+    sanitizer = URLSanitizer(max_sequence_length=seq_len, remove_stopwords=(mode == "paper"))
+    static_ext = StaticEmbeddingExtractor(mode=mode)
+    mm = np.lib.format.open_memmap(str(cache_path), mode="w+", dtype=np.float16, shape=(len(urls), seq_len, 300))
+    for i, u in enumerate(urls):
+        toks = sanitizer.get_enhanced_token_strings(u) if mode == "enhanced" else sanitizer.get_token_strings(u)
+        mm[i] = static_ext.extract_static_sequence(toks).astype(np.float16)
+        if (i + 1) % 5000 == 0:
+            mm.flush()
+    mm.flush()
+    del mm
+    print(f"Cached static_{mode}_{split}.npy ({len(urls)}, {seq_len}, 300) in {time.perf_counter()-t0:.2f}s")
+    return np.load(cache_path, mmap_mode="r")
+
+
 class TrackPhishDataset(Dataset):
-    """Memory-efficient Dataset combining real static embeddings + float16 transformer cache + aux features."""
+    """Memory-mapped Dataset combining static float16 cache + transformer float16 cache + aux features."""
 
     def __init__(
         self,
         split: str,
-        static_ext: StaticEmbeddingExtractor,
-        trans_ext: ContextualTransformerExtractor,
+        static_ext: StaticEmbeddingExtractor = None,
+        trans_ext: ContextualTransformerExtractor = None,
+        mode: str = "paper",
     ):
+        self.mode = mode
         self.urls, self.labels = load_urls_and_labels(split)
-        self.sanitizer = URLSanitizer(
-            max_sequence_length=DEFAULT_MODEL_CONFIG.max_sequence_length,
-            remove_stopwords=True,
-        )
-        self.tokens_list = [
-            self.sanitizer.get_token_strings(u, include_delimiters=False, pad=False)
-            for u in self.urls
-        ]
-        self.static_ext = static_ext
+        if trans_ext is None or getattr(trans_ext, "mode", "paper") != mode:
+            trans_ext = ContextualTransformerExtractor(mode=mode, device="cpu")
+        self.static_mmap = precompute_or_load_static_cache(split, mode=mode)
         self.trans_mmap = trans_ext.load_split_cache(split)
         self.aux = precompute_or_load_aux_features(split, self.urls)
 
-        assert len(self.urls) == len(self.trans_mmap) == len(self.aux)
+        assert len(self.urls) == len(self.static_mmap) == len(self.trans_mmap) == len(self.aux)
 
     def __len__(self) -> int:
         return len(self.urls)
 
     def __getitem__(self, idx: int):
-        static_seq = self.static_ext.extract_static_sequence(self.tokens_list[idx])  # [128, 300]
-        trans_seq = np.asarray(self.trans_mmap[idx], dtype=np.float32)  # [128, 128]
-        x = np.concatenate([static_seq, trans_seq], axis=-1)  # [128, 428]
+        static_seq = np.asarray(self.static_mmap[idx], dtype=np.float32)  # [128, 300]
+        trans_seq = np.asarray(self.trans_mmap[idx], dtype=np.float32)  # [128, 128 or 176]
+        x = np.concatenate([static_seq, trans_seq], axis=-1)
         return (
             torch.from_numpy(x),
             torch.from_numpy(self.aux[idx]),
@@ -175,8 +197,9 @@ def train_variant(
 ) -> Dict:
     set_seed(SEED)
     aux_dim = 6 if use_aux else 0
+    input_dim = int(train_loader.dataset[0][0].shape[-1])
     model_kwargs = {
-        "input_dim": DEFAULT_MODEL_CONFIG.total_embedding_dim,
+        "input_dim": input_dim,
         "cnn_filters_1": DEFAULT_MODEL_CONFIG.cnn_filters_1,
         "cnn_filters_2": DEFAULT_MODEL_CONFIG.cnn_filters_2,
         "kernel_size": DEFAULT_MODEL_CONFIG.kernel_size,
@@ -311,28 +334,26 @@ def run_training_pipeline(epochs: int = 10, batch_size: int = 64, patience: int 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"=== TrackPhish Teacher Training (device={device}, epochs={epochs}, batch_size={batch_size}, seed={SEED}) ===")
 
-    static_ext = StaticEmbeddingExtractor()
-    trans_ext = ContextualTransformerExtractor(device=str(device))
+    # Paper Track (428d: paper static 300d + paper BERT/RoBERTa/GPT-2 128d, aux_dim=0)
+    train_ds_paper = TrackPhishDataset("train", mode="paper")
+    val_ds_paper = TrackPhishDataset("val", mode="paper")
 
-    train_ds = TrackPhishDataset("train", static_ext, trans_ext)
-    val_ds = TrackPhishDataset("val", static_ext, trans_ext)
-
-    n_pos = int((train_ds.labels == 1).sum())
-    n_neg = int((train_ds.labels == 0).sum())
+    n_pos = int((train_ds_paper.labels == 1).sum())
+    n_neg = int((train_ds_paper.labels == 0).sum())
     pos_weight_val = n_neg / max(1, n_pos)
-    print(f"Train split: {len(train_ds):,} URLs (legit={n_neg:,}, phish={n_pos:,}, pos_weight={pos_weight_val:.4f})")
-    print(f"Val split:   {len(val_ds):,} URLs")
+    print(f"Train split: {len(train_ds_paper):,} URLs (legit={n_neg:,}, phish={n_pos:,}, pos_weight={pos_weight_val:.4f})")
+    print(f"Val split:   {len(val_ds_paper):,} URLs")
 
-    gen = torch.Generator().manual_seed(SEED)
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, generator=gen, num_workers=0)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+    gen_p = torch.Generator().manual_seed(SEED)
+    train_loader_paper = DataLoader(train_ds_paper, batch_size=batch_size, shuffle=True, generator=gen_p, num_workers=0)
+    val_loader_paper = DataLoader(val_ds_paper, batch_size=batch_size, shuffle=False, num_workers=0)
 
     t_all0 = time.perf_counter()
     paper_res = train_variant(
         variant_name="paper",
         use_aux=False,
-        train_loader=train_loader,
-        val_loader=val_loader,
+        train_loader=train_loader_paper,
+        val_loader=val_loader_paper,
         pos_weight_val=pos_weight_val,
         epochs=epochs,
         lr=DEFAULT_MODEL_CONFIG.learning_rate,
@@ -341,11 +362,19 @@ def run_training_pipeline(epochs: int = 10, batch_size: int = 64, patience: int 
         checkpoint_path=CHECKPOINTS_DIR / "trackphish_teacher_paper.pt",
         device=device,
     )
+
+    # Enhanced Track (476d: enhanced delimiter-preserving static 300d + 176d BERT/RoBERTa/GPT-2/XLM-R, aux_dim=6)
+    train_ds_enh = TrackPhishDataset("train", mode="enhanced")
+    val_ds_enh = TrackPhishDataset("val", mode="enhanced")
+    gen_e = torch.Generator().manual_seed(SEED)
+    train_loader_enh = DataLoader(train_ds_enh, batch_size=batch_size, shuffle=True, generator=gen_e, num_workers=0)
+    val_loader_enh = DataLoader(val_ds_enh, batch_size=batch_size, shuffle=False, num_workers=0)
+
     enhanced_res = train_variant(
         variant_name="enhanced",
         use_aux=True,
-        train_loader=train_loader,
-        val_loader=val_loader,
+        train_loader=train_loader_enh,
+        val_loader=val_loader_enh,
         pos_weight_val=pos_weight_val,
         epochs=epochs,
         lr=DEFAULT_MODEL_CONFIG.learning_rate,
@@ -354,6 +383,22 @@ def run_training_pipeline(epochs: int = 10, batch_size: int = 64, patience: int 
         checkpoint_path=CHECKPOINTS_DIR / "trackphish_teacher_enhanced.pt",
         device=device,
     )
+
+    # Precompute frozen Enhanced Teacher logits for Phase 4 distillation
+    from ..models.trackphish_1dcnn import load_teacher_checkpoint
+    enh_ckpt = load_teacher_checkpoint(CHECKPOINTS_DIR / "trackphish_teacher_enhanced.pt", device=str(device))
+    enh_ckpt.eval()
+    for sp in ("train", "val", "test", "external_benchmark"):
+        ds_sp = TrackPhishDataset(sp, mode="enhanced")
+        dl_sp = DataLoader(ds_sp, batch_size=batch_size, shuffle=False, num_workers=0)
+        chunks = []
+        with torch.no_grad():
+            for bx, baux, _ in dl_sp:
+                lgt, _ = enh_ckpt(bx.to(device), baux.to(device))
+                chunks.append(lgt.squeeze(-1).cpu().numpy())
+        arr_lgt = np.concatenate(chunks, axis=0).astype(np.float32)
+        np.save(CACHE_DIR / f"teacher_logits_{sp}.npy", arr_lgt)
+        print(f"Cached teacher_logits_{sp}.npy ({arr_lgt.shape})")
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     history_payload = {

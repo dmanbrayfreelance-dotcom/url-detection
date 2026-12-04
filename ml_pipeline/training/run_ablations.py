@@ -16,40 +16,67 @@ import argparse
 import json
 import time
 from pathlib import Path
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
 from sklearn.metrics import average_precision_score
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader, Dataset
 
 from ..config import ARTIFACTS_DIR, DEFAULT_MODEL_CONFIG, SEED
-from ..embeddings.static_embeddings import StaticEmbeddingExtractor
-from ..embeddings.transformer_embeddings import ContextualTransformerExtractor
 from ..models.baselines import TrackPhishAblationCNN, URLSequenceLSTM, URLSequenceRNN
-from ..preprocessing.url_sanitizer import URLSanitizer
 from .evaluate import compute_classification_metrics
-from .train import load_urls_and_labels
+from .train import load_urls_and_labels, precompute_or_load_static_cache
 
+CACHE_DIR = ARTIFACTS_DIR / "cache"
 REPORTS_DIR = ARTIFACTS_DIR / "reports"
 
 
-def build_cached_428d_tensors(split: str, mode: str = "paper") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Builds [N, 128, 300] static + [N, 128, 128] cached transformer features in RAM."""
-    urls, labels = load_urls_and_labels(split)
-    sanitizer = URLSanitizer(max_sequence_length=DEFAULT_MODEL_CONFIG.max_sequence_length, remove_stopwords=(mode == "paper"))
-    static_ext = StaticEmbeddingExtractor(mode=mode)
-    trans_ext = ContextualTransformerExtractor()
+class MemmapFeatureDataset(Dataset):
+    """Zero-copy memmap slice Dataset keeping peak RAM < 300 MB across all ablations."""
 
-    trans_arr = np.asarray(trans_ext.load_split_cache(split), dtype=np.float16).copy()
-    n = len(urls)
-    static_arr = np.zeros((n, 128, 300), dtype=np.float16)
-    for i, u in enumerate(urls):
-        toks = sanitizer.get_enhanced_token_strings(u) if mode == "enhanced" else sanitizer.get_token_strings(u)
-        static_arr[i] = static_ext.extract_static_sequence(toks).astype(np.float16)
-    return static_arr, trans_arr, labels
+    def __init__(
+        self,
+        labels: np.ndarray,
+        static_mmap: Optional[np.ndarray] = None,
+        static_slice: Optional[Tuple[int, int]] = None,
+        trans_mmap: Optional[np.ndarray] = None,
+        trans_slice: Optional[Tuple[int, int]] = None,
+    ):
+        self.labels = labels.astype(np.float32)
+        self.static_mmap = static_mmap
+        self.static_slice = static_slice
+        self.trans_mmap = trans_mmap
+        self.trans_slice = trans_slice
+
+    def __len__(self) -> int:
+        return len(self.labels)
+
+    def __getitem__(self, idx: int):
+        parts = []
+        if self.static_mmap is not None:
+            s = self.static_mmap[idx]
+            if self.static_slice is not None:
+                s = s[:, self.static_slice[0] : self.static_slice[1]]
+            parts.append(np.asarray(s, dtype=np.float32))
+        if self.trans_mmap is not None:
+            t = self.trans_mmap[idx]
+            if self.trans_slice is not None:
+                t = t[:, self.trans_slice[0] : self.trans_slice[1]]
+            parts.append(np.asarray(t, dtype=np.float32))
+        x = parts[0] if len(parts) == 1 else np.concatenate(parts, axis=-1)
+        return torch.from_numpy(x.copy()), torch.tensor(self.labels[idx], dtype=torch.float32)
+
+
+def load_split_mmaps(split: str, mode: str = "paper") -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Ensures static_{mode}_{split}.npy exists and returns (static_mmap, trans_mmap, labels)."""
+    _, labels = load_urls_and_labels(split)
+    static_mmap = precompute_or_load_static_cache(split, mode=mode)
+    prefix = "trans" if mode == "paper" else "trans_enh"
+    trans_mmap = np.load(CACHE_DIR / f"{prefix}_{split}.npy", mmap_mode="r")
+    return static_mmap, trans_mmap, labels
 
 
 def _eval_full_metrics(y_true: np.ndarray, probs: np.ndarray, threshold: float = 0.5) -> Dict:
@@ -64,26 +91,24 @@ def _eval_full_metrics(y_true: np.ndarray, probs: np.ndarray, threshold: float =
 def train_and_eval_ablation(
     name: str,
     model_fn: Callable[[], nn.Module],
-    tr_x: np.ndarray,
-    tr_y: np.ndarray,
-    va_x: np.ndarray,
-    va_y: np.ndarray,
-    te_x: np.ndarray,
-    te_y: np.ndarray,
-    ext_x: np.ndarray,
-    ext_y: np.ndarray,
+    tr_ds: Dataset,
+    va_ds: Dataset,
+    te_ds: Dataset,
+    ext_ds: Dataset,
     epochs: int = 8,
     batch_size: int = 64,
     patience: int = 2,
 ) -> Dict:
     torch.manual_seed(SEED)
     model = model_fn()
+    tr_y = tr_ds.labels
     pos_w = torch.tensor([float((tr_y == 0).sum() / max(1, (tr_y == 1).sum()))], dtype=torch.float32)
     crit = nn.BCEWithLogitsLoss(pos_weight=pos_w)
     opt = optim.Adam(model.parameters(), lr=1e-3, weight_decay=1e-4)
 
-    dl_tr = DataLoader(TensorDataset(torch.from_numpy(tr_x), torch.from_numpy(tr_y)), batch_size=batch_size, shuffle=True)
-    dl_va = DataLoader(TensorDataset(torch.from_numpy(va_x), torch.from_numpy(va_y)), batch_size=batch_size, shuffle=False)
+    gen = torch.Generator().manual_seed(SEED)
+    dl_tr = DataLoader(tr_ds, batch_size=batch_size, shuffle=True, generator=gen, num_workers=0)
+    dl_va = DataLoader(va_ds, batch_size=batch_size, shuffle=False, num_workers=0)
 
     best_loss = float("inf")
     best_state = None
@@ -94,7 +119,7 @@ def train_and_eval_ablation(
         model.train()
         for bx, by in dl_tr:
             opt.zero_grad()
-            logits, _ = model(bx.float())
+            logits, _ = model(bx)
             loss = crit(logits, by.unsqueeze(1))
             loss.backward()
             opt.step()
@@ -103,9 +128,9 @@ def train_and_eval_ablation(
         v_sum = 0.0
         with torch.no_grad():
             for bx, by in dl_va:
-                logits, _ = model(bx.float())
+                logits, _ = model(bx)
                 v_sum += float(crit(logits, by.unsqueeze(1)).item()) * bx.size(0)
-        v_loss = v_sum / len(va_y)
+        v_loss = v_sum / max(1, len(va_ds))
         if v_loss < best_loss - 1e-4:
             best_loss = v_loss
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
@@ -120,76 +145,136 @@ def train_and_eval_ablation(
         model.load_state_dict(best_state)
     model.eval()
 
-    def _predict(arr: np.ndarray) -> Tuple[np.ndarray, float]:
+    def _predict(ds: Dataset) -> Tuple[np.ndarray, float]:
+        dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
         probs = []
         t_inf0 = time.perf_counter()
         with torch.no_grad():
-            for i in range(0, len(arr), batch_size):
-                bx = torch.from_numpy(arr[i : i + batch_size]).float()
+            for bx, _ in dl:
                 logits, _ = model(bx)
                 probs.append(torch.sigmoid(logits).squeeze(-1).numpy())
-        avg_ms = ((time.perf_counter() - t_inf0) * 1000.0) / max(1, len(arr))
+        avg_ms = ((time.perf_counter() - t_inf0) * 1000.0) / max(1, len(ds))
         return np.concatenate(probs), round(avg_ms, 4)
 
-    te_probs, te_ms = _predict(te_x)
-    ext_probs, _ = _predict(ext_x)
+    te_probs, te_ms = _predict(te_ds)
+    ext_probs, _ = _predict(ext_ds)
 
     return {
         "name": name,
         "params": sum(p.numel() for p in model.parameters()),
         "train_sec": train_sec,
         "batch_avg_ms_per_url": te_ms,
-        "test_metrics": _eval_full_metrics(te_y, te_probs, threshold=0.5),
-        "external_metrics": _eval_full_metrics(ext_y, ext_probs, threshold=0.5),
+        "test_metrics": _eval_full_metrics(te_ds.labels, te_probs, threshold=0.5),
+        "external_metrics": _eval_full_metrics(ext_ds.labels, ext_probs, threshold=0.5),
     }
 
 
-def run_all_ablations(epochs: int = 8, batch_size: int = 64) -> Dict:
-    tr_s, tr_t, tr_y = build_cached_428d_tensors("train")
-    va_s, va_t, va_y = build_cached_428d_tensors("val")
-    te_s, te_t, te_y = build_cached_428d_tensors("test")
-    ex_s, ex_t, ex_y = build_cached_428d_tensors("external_benchmark")
+def run_all_ablations(epochs: int = 6, batch_size: int = 64) -> Dict:
+    tr_s, tr_t, tr_y = load_split_mmaps("train", "paper")
+    va_s, va_t, va_y = load_split_mmaps("val", "paper")
+    te_s, te_t, te_y = load_split_mmaps("test", "paper")
+    ex_s, ex_t, ex_y = load_split_mmaps("external_benchmark", "paper")
 
-    def cat428(s, t):
-        return np.concatenate([s, np.asarray(t, dtype=np.float16)], axis=-1)
+    etr_s, etr_t, _ = load_split_mmaps("train", "enhanced")
+    eva_s, eva_t, _ = load_split_mmaps("val", "enhanced")
+    ete_s, ete_t, _ = load_split_mmaps("test", "enhanced")
+    eex_s, eex_t, _ = load_split_mmaps("external_benchmark", "enhanced")
 
-    tr_c = cat428(tr_s, tr_t)
-    va_c = cat428(va_s, va_t)
-    te_c = cat428(te_s, te_t)
-    ex_c = cat428(ex_s, ex_t)
+    def make_ds(use_s: bool, s_slice, use_t: bool, t_slice, enhanced: bool = False):
+        if enhanced:
+            return (
+                MemmapFeatureDataset(tr_y, etr_s if use_s else None, s_slice, etr_t if use_t else None, t_slice),
+                MemmapFeatureDataset(va_y, eva_s if use_s else None, s_slice, eva_t if use_t else None, t_slice),
+                MemmapFeatureDataset(te_y, ete_s if use_s else None, s_slice, ete_t if use_t else None, t_slice),
+                MemmapFeatureDataset(ex_y, eex_s if use_s else None, s_slice, eex_t if use_t else None, t_slice),
+            )
+        return (
+            MemmapFeatureDataset(tr_y, tr_s if use_s else None, s_slice, tr_t if use_t else None, t_slice),
+            MemmapFeatureDataset(va_y, va_s if use_s else None, s_slice, va_t if use_t else None, t_slice),
+            MemmapFeatureDataset(te_y, te_s if use_s else None, s_slice, te_t if use_t else None, t_slice),
+            MemmapFeatureDataset(ex_y, ex_s if use_s else None, s_slice, ex_t if use_t else None, t_slice),
+        )
 
     experiments = [
-        ("LSTM (428d)", lambda: URLSequenceLSTM(428), tr_c, va_c, te_c, ex_c),
-        ("RNN (428d)", lambda: URLSequenceRNN(428), tr_c, va_c, te_c, ex_c),
-        ("Traditional Embeddings (300d) + CNN", lambda: TrackPhishAblationCNN(300, False), tr_s, va_s, te_s, ex_s),
-        ("Transformer Embeddings (128d) + CNN", lambda: TrackPhishAblationCNN(128, False), tr_t, va_t, te_t, ex_t),
-        ("Combined (428d) + CNN (no attention)", lambda: TrackPhishAblationCNN(428, False), tr_c, va_c, te_c, ex_c),
-        ("Combined (428d) + Fusion Attention + CNN", lambda: TrackPhishAblationCNN(428, True), tr_c, va_c, te_c, ex_c),
-        ("Single: Word2Vec (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), tr_s[:, :, 0:100], va_s[:, :, 0:100], te_s[:, :, 0:100], ex_s[:, :, 0:100]),
-        ("Single: FastText (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), tr_s[:, :, 100:200], va_s[:, :, 100:200], te_s[:, :, 100:200], ex_s[:, :, 100:200]),
-        ("Single: GloVe (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), tr_s[:, :, 200:300], va_s[:, :, 200:300], te_s[:, :, 200:300], ex_s[:, :, 200:300]),
-        ("Single: BERT (43d) + CNN", lambda: TrackPhishAblationCNN(43, False), tr_t[:, :, 0:43], va_t[:, :, 0:43], te_t[:, :, 0:43], ex_t[:, :, 0:43]),
-        ("Single: RoBERTa (43d) + CNN", lambda: TrackPhishAblationCNN(43, False), tr_t[:, :, 43:86], va_t[:, :, 43:86], te_t[:, :, 43:86], ex_t[:, :, 43:86]),
-        ("Single: GPT-2 (42d) + CNN", lambda: TrackPhishAblationCNN(42, False), tr_t[:, :, 86:128], va_t[:, :, 86:128], te_t[:, :, 86:128], ex_t[:, :, 86:128]),
+        ("LSTM (428d)", lambda: URLSequenceLSTM(428), make_ds(True, None, True, None)),
+        ("RNN (428d)", lambda: URLSequenceRNN(428), make_ds(True, None, True, None)),
+        ("Traditional Embeddings (300d) + CNN", lambda: TrackPhishAblationCNN(300, False), make_ds(True, None, False, None)),
+        ("Transformer Embeddings (128d) + CNN", lambda: TrackPhishAblationCNN(128, False), make_ds(False, None, True, None)),
+        ("Combined (428d) + CNN (no attention)", lambda: TrackPhishAblationCNN(428, False), make_ds(True, None, True, None)),
+        ("Single: Word2Vec (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), make_ds(True, (0, 100), False, None)),
+        ("Single: FastText (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), make_ds(True, (100, 200), False, None)),
+        ("Single: GloVe (100d) + CNN", lambda: TrackPhishAblationCNN(100, False), make_ds(True, (200, 300), False, None)),
+        ("Single: BERT (43d) + CNN", lambda: TrackPhishAblationCNN(43, False), make_ds(False, None, True, (0, 43))),
+        ("Single: RoBERTa (43d) + CNN", lambda: TrackPhishAblationCNN(43, False), make_ds(False, None, True, (43, 86))),
+        ("Single: GPT-2 (42d) + CNN", lambda: TrackPhishAblationCNN(42, False), make_ds(False, None, True, (86, 128))),
+        ("Single: XLM-RoBERTa (44d) + CNN", lambda: TrackPhishAblationCNN(44, False), make_ds(False, None, True, (132, 176), enhanced=True)),
     ]
-
-    results = {}
-    for label, mfn, rx, vx, tx, ex in experiments:
-        print(f"--> Running ablation: {label}")
-        results[label] = train_and_eval_ablation(
-            label, mfn, rx, tr_y, vx, va_y, tx, te_y, ex, ex_y, epochs=epochs, batch_size=batch_size
-        )
 
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     out_path = REPORTS_DIR / "ablations.json"
-    out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+    results = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
+
+    # Reuse already-trained Paper & Enhanced Teachers (no redundant retraining)
+    from ..config import CHECKPOINTS_DIR
+    from ..models.trackphish_1dcnn import load_teacher_checkpoint
+    from .train import TrackPhishDataset
+
+    def _eval_ckpt(label: str, ckpt_file: str, mode: str, use_aux: bool) -> Dict:
+        ckpt_p = CHECKPOINTS_DIR / ckpt_file
+        mdl = load_teacher_checkpoint(ckpt_p, device="cpu")
+        mdl.eval()
+        def _run_sp(sp: str):
+            ds = TrackPhishDataset(sp, mode=mode)
+            dl = DataLoader(ds, batch_size=batch_size, shuffle=False, num_workers=0)
+            ps = []
+            t_inf0 = time.perf_counter()
+            with torch.no_grad():
+                for bx, baux, _ in dl:
+                    lg, _ = mdl(bx, baux if use_aux else None)
+                    ps.append(torch.sigmoid(lg).squeeze(-1).numpy())
+            ms = ((time.perf_counter() - t_inf0) * 1000.0) / max(1, len(ds))
+            return np.concatenate(ps), ds.labels, round(ms, 4)
+        tp, ty, tms = _run_sp("test")
+        ep, ey, _ = _run_sp("external_benchmark")
+        return {
+            "name": label,
+            "params": sum(p.numel() for p in mdl.parameters()),
+            "train_sec": 0.0,
+            "reused_checkpoint": ckpt_file,
+            "batch_avg_ms_per_url": tms,
+            "test_metrics": _eval_full_metrics(ty, tp, threshold=0.5),
+            "external_metrics": _eval_full_metrics(ey, ep, threshold=0.5),
+        }
+
+    for lbl, ckpt, md, aux_flag in (
+        ("Combined (428d) + Fusion Attention + CNN", "trackphish_teacher_paper.pt", "paper", False),
+        ("Enhanced (476d) + Fusion Attention + CNN (aux=6)", "trackphish_teacher_enhanced.pt", "enhanced", True),
+    ):
+        if lbl not in results:
+            print(f"--> Evaluating trained checkpoint for: {lbl}")
+            results[lbl] = _eval_ckpt(lbl, ckpt, md, aux_flag)
+            out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+
+    for label, mfn, (ds_tr, ds_va, ds_te, ds_ex) in experiments:
+        if label in results:
+            print(f"--> Skipping completed ablation: {label}")
+            continue
+        print(f"--> Running ablation: {label}", flush=True)
+        results[label] = train_and_eval_ablation(
+            label, mfn, ds_tr, ds_va, ds_te, ds_ex, epochs=epochs, batch_size=batch_size
+        )
+        out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        tm = results[label]["test_metrics"]
+        em = results[label]["external_metrics"]
+        print(f"    test_acc={tm['accuracy']*100:.2f}% test_f1={tm['f1_score']*100:.2f}% | ext_acc={em['accuracy']*100:.2f}% ext_f1={em['f1_score']*100:.2f}%", flush=True)
+
     return results
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs", type=int, default=8)
-    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--batch-size", type=int, default=128)
     args = parser.parse_args()
     run_all_ablations(epochs=args.epochs, batch_size=args.batch_size)
 

@@ -1,7 +1,10 @@
 /**
  * TrackPhish Chrome Extension Popup Controller.
- * Connects strictly to configured TrackPhish FastAPI backend — never fabricates offline predictions.
+ * Supports true offline browser-local INT8 ONNX inference (`onnxruntime-web`)
+ * and optional TrackPhish FastAPI backend inspection (`teacher_attention` / `onnx_student`).
  */
+import { scanUrlLocally } from "./local_onnx_engine.js";
+
 const DEFAULT_API_URL = "http://127.0.0.1:8000/api/v1/scan";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -72,7 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function executeScan(url) {
     const endpoint = endpointSelect ? endpointSelect.value : DEFAULT_API_URL;
-    const mode = modeSelect ? modeSelect.value : "onnx_student";
+    const mode = modeSelect ? modeSelect.value : "browser_local_onnx";
 
     scanBtn.disabled = true;
     scanBtn.innerText = "Scanning...";
@@ -92,21 +95,26 @@ document.addEventListener("DOMContentLoaded", () => {
     tokensContainer.innerHTML = "";
 
     try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: url, inference_mode: mode })
-      });
+      let data;
+      if (mode === "browser_local_onnx") {
+        data = await scanUrlLocally(url);
+      } else {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: url, inference_mode: mode })
+        });
 
-      if (!response.ok) {
-        const errBody = await response.json().catch(() => ({}));
-        throw new Error(errBody.detail || `HTTP ${response.status}`);
+        if (!response.ok) {
+          const errBody = await response.json().catch(() => ({}));
+          throw new Error(errBody.detail || `HTTP ${response.status}`);
+        }
+
+        data = await response.json();
       }
-
-      const data = await response.json();
       renderResults(data);
 
-      // Update extension badge from genuine backend prediction
+      // Update extension badge from genuine ONNX/teacher prediction
       if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
         chrome.runtime.sendMessage({ action: "UPDATE_BADGE", isPhishing: data.is_phishing });
       }
@@ -147,7 +155,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (modelLatencyText) {
       modelLatencyText.innerText = `${data.model_latency_ms ?? "--"} ms`;
     }
-    modeText.innerText = (data.model_mode || data.inference_mode) === "onnx_student" ? "ONNX INT8" : "Teacher";
+    const actualMode = data.model_mode || data.inference_mode;
+    modeText.innerText =
+      actualMode === "browser_local_onnx_int8"
+        ? "Local INT8 ONNX"
+        : actualMode === "onnx_student"
+        ? "Backend ONNX"
+        : "Teacher";
     if (sourceText) {
       sourceText.innerText = data.verdict_source === "guard_override" ? "Guard Override" : "Model";
     }

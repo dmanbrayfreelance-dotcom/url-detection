@@ -446,3 +446,29 @@ def test_homoglyph_idn_cyrillic_punycode_arabic_and_cjk():
     mix_cjk = hg.analyze("https://paypal-\u4f8b\u5b50.com/login")
     assert mix_cjk["has_mixed_script"] is True
     assert mix_cjk["is_homoglyph_attack"] is True
+
+
+def test_homoglyph_guard_avoids_false_positives_on_legit_multilingual_domains():
+    """Verify legitimate single-script IDNs & European Latin diacritics are not falsely overridden."""
+    hg = HomoglyphGuard()
+    for legit_idn in [
+        "https://m\u00fcnchen.de/rathaus",
+        "https://xn--mnchen-3ya.de/info",
+        "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435/\u0433\u043b\u0430\u0432\u043d\u0430\u044f",
+        "https://\u4f8b\u3048.\u30c6\u30b9\u30c8/\u30db\u30fc\u30e0",
+        "https://\u0645\u062b\u0627\u0644.\u0625\u062e\u062a\u0628\u0627\u0631/index",
+    ]:
+        res = hg.analyze(legit_idn)
+        assert res["is_homoglyph_attack"] is False, f"False positive on benign IDN: {legit_idn}"
+        assert res["homoglyph_risk_score"] < 0.25
+
+    for spoof_idn in [
+        "https://p\u0430ypal.com/signin",
+        "http://xn--pple-43d.com/login",
+        "https://mi\u0441rosoft.com/verify",
+        "https://g\u03bf\u03bfgle.com/security",
+        "https://\u0430mazon-support.com/update",
+    ]:
+        res = hg.analyze(spoof_idn)
+        assert res["is_homoglyph_attack"] is True, f"Missed spoof IDN: {spoof_idn}"
+        assert res["homoglyph_risk_score"] >= 0.90
