@@ -4,7 +4,7 @@ Captures false positives, false negatives, and verified threat labels
 into MongoDB Atlas `analyst_feedback` collection.
 """
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from ..core.db import get_db
 
@@ -24,7 +24,7 @@ class FeedbackService:
     ) -> Dict[str, Any]:
         """Stores feedback entry into MongoDB Atlas `analyst_feedback` collection."""
         feedback_id = str(uuid.uuid4())
-        created_at = datetime.utcnow().isoformat()
+        created_at = datetime.now(timezone.utc).isoformat()
         doc = {
             "id": feedback_id,
             "scan_id": scan_id or "",

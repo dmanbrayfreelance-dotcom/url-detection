@@ -1,10 +1,14 @@
 """
 Analytics & SOC Threat Metrics Router.
-GET /api/v1/analytics: summary counts, phishing vs. legitimate ratio, latency by mode, top flagged tokens/domains.
+GET /api/v1/analytics: live scan summary counts, latency by mode, top attack vectors.
+GET /api/v1/analytics/benchmarks: real evaluated metrics from metrics.json & distillation_benchmark.json
+  with IEEE TIFS 2025 reported metrics separated clearly (Fixes BUG-7).
 """
-from fastapi import APIRouter
+import json
+from fastapi import APIRouter, HTTPException
 from ..schemas.url_scan import AnalyticsResponse
 from ..core.db import get_db
+from ml_pipeline.config import ARTIFACTS_DIR
 
 router = APIRouter(prefix="/analytics", tags=["Threat Analytics"])
 
@@ -16,3 +20,20 @@ async def get_analytics_root():
 @router.get("/overview", response_model=AnalyticsResponse, summary="Get summary threat intelligence metrics (alias)")
 async def get_overview():
     return await get_analytics_root()
+
+@router.get("/benchmarks", summary="Get real held-out evaluation and Phase 7 latency benchmarks")
+async def get_model_benchmarks():
+    reports_dir = ARTIFACTS_DIR / "reports"
+    metrics_path = reports_dir / "metrics.json"
+    distill_path = reports_dir / "distillation_benchmark.json"
+    if not metrics_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Evaluation report metrics.json not found. Run `python -m ml_pipeline.training.evaluate`.",
+        )
+    metrics_data = json.loads(metrics_path.read_text(encoding="utf-8"))
+    distill_data = json.loads(distill_path.read_text(encoding="utf-8")) if distill_path.exists() else None
+    return {
+        "evaluation": metrics_data,
+        "distillation_benchmark": distill_data,
+    }

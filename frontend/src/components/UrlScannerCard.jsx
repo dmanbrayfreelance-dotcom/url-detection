@@ -142,11 +142,11 @@ export default function UrlScannerCard({ onScan, loading, scanResult, onOpenFeed
                 : "text-gray-500 hover:text-gray-900"
             }`}
           >
-            <span>ONNX Student</span>
+            <span>ONNX INT8 Student</span>
             <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
               inferenceMode === "onnx_student" ? "bg-white/20 text-white" : "bg-gray-200 text-gray-600"
             }`}>
-              &lt;9.5ms Edge
+              0.09 MB INT8
             </span>
           </button>
         </div>
@@ -246,14 +246,28 @@ export default function UrlScannerCard({ onScan, loading, scanResult, onOpenFeed
               </span>
 
               <span className="text-gray-500">
-                Latency:{" "}
-                <strong className="text-gray-900 font-mono">{scanResult.inference_latency_ms} ms</strong>
+                Total Latency:{" "}
+                <strong className="text-gray-900 font-mono">{scanResult.latency_ms ?? scanResult.inference_latency_ms} ms</strong>
+                {scanResult.model_latency_ms !== undefined && scanResult.model_latency_ms !== null && (
+                  <span className="text-gray-400"> (Model: {scanResult.model_latency_ms} ms)</span>
+                )}
+              </span>
+
+              <span className="text-gray-500">
+                Source:{" "}
+                <strong
+                  className={`font-mono ${
+                    scanResult.verdict_source === "guard_override" ? "text-purple-700" : "text-gray-800"
+                  }`}
+                >
+                  {scanResult.verdict_source === "guard_override" ? "Guard Override" : "Neural Model"}
+                </strong>
               </span>
 
               <span className="text-gray-500">
                 Mode:{" "}
                 <strong className="text-gray-800 font-mono capitalize">
-                  {scanResult.inference_mode === "onnx_student" ? "ONNX Student (<9.5ms)" : "Teacher Attention"}
+                  {scanResult.inference_mode === "onnx_student" ? "ONNX INT8 Student" : "Teacher Attention"} (v{scanResult.model_version || "2.0.0"})
                 </strong>
               </span>
             </div>

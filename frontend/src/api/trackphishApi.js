@@ -4,12 +4,34 @@
  * and Render Backend (https://url-detection-4faf.onrender.com).
  */
 const isBrowser = typeof window !== "undefined";
-const isProduction = import.meta.env?.PROD || (isBrowser && !window.location.hostname.includes("localhost"));
+const host = isBrowser ? window.location.hostname : "";
+const isLocalHost = host === "localhost" || host === "127.0.0.1";
+const isProductionRemote = !isLocalHost && (import.meta.env?.PROD || Boolean(host));
 
 const DEFAULT_REMOTE_API = "https://url-detection-4faf.onrender.com/api/v1";
-const DEFAULT_LOCAL_API = "http://localhost:8000/api/v1";
+const DEFAULT_LOCAL_API =
+  isBrowser && window.location.port === "8000" ? "/api/v1" : "http://127.0.0.1:8000/api/v1";
 
-const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || (isProduction ? DEFAULT_REMOTE_API : DEFAULT_LOCAL_API);
+const API_BASE_URL = isLocalHost
+  ? DEFAULT_LOCAL_API
+  : (import.meta.env?.VITE_API_BASE_URL || DEFAULT_REMOTE_API);
+const BACKEND_ROOT_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+
+export async function getBackendHealth() {
+  const response = await fetch(`${BACKEND_ROOT_URL}/health`);
+  if (!response.ok) {
+    throw new Error(`Health check failed (${response.status})`);
+  }
+  return await response.json();
+}
+
+export async function getModelBenchmarks() {
+  const response = await fetch(`${API_BASE_URL}/analytics/benchmarks`);
+  if (!response.ok) {
+    throw new Error("Failed to load model benchmarks");
+  }
+  return await response.json();
+}
 
 export async function scanUrl(url, inferenceMode = "teacher_attention") {
   const response = await fetch(`${API_BASE_URL}/scan`, {

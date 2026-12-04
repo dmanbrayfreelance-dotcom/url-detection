@@ -1,0 +1,9 @@
+# Training, Embedding Extraction, Distillation & Evaluation Dependencies
+-r requirements.txt
+
+# Evaluation, Preprocessing & Visualization
+scikit-learn>=1.3.0
+pandas>=2.0.0
+nltk>=3.8.0
+onnx>=1.15.0
+matplotlib>=3.7.0

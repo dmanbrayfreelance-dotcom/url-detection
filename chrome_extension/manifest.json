@@ -1,18 +1,16 @@
 {
   "manifest_version": 3,
   "name": "TrackPhish Enhanced | Zero-Visit URL Shield",
-  "version": "1.0.0",
-  "description": "Zero-live-visit phishing URL detection with token attention explainability heatmaps (IEEE TIFS 2025).",
+  "version": "2.0.0",
+  "description": "Zero-live-visit phishing URL detection with token attention explainability heatmaps and distilled INT8 ONNX inference.",
   "permissions": [
     "activeTab",
-    "storage",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
-    "https://url-detection-4faf.onrender.com/*",
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*",
-    "<all_urls>"
+    "https://url-detection-4faf.onrender.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -20,12 +18,5 @@
   },
   "background": {
     "service_worker": "background.js"
-  },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
-      "run_at": "document_idle"
-    }
-  ]
+  }
 }

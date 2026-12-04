@@ -1,0 +1,27 @@
+{
+  "n_e2e_urls_measured": 5,
+  "components_avg_ms": {
+    "sanitization_and_guards": 8.36,
+    "static_embeddings": 6.7,
+    "contextual_transformers_sequential": 3577.4,
+    "feature_pipeline_total": 3592.46
+  },
+  "models_e2e_ms": {
+    "teacher_pytorch": {
+      "avg_ms": 3597.96,
+      "p95_ms": 3917.59
+    },
+    "student_pytorch": {
+      "avg_ms": 3593.57,
+      "p95_ms": 3913.89
+    },
+    "student_onnx_fp32": {
+      "avg_ms": 3593.4,
+      "p95_ms": 3913.81
+    },
+    "student_onnx_int8": {
+      "avg_ms": 3606.68,
+      "p95_ms": 3913.83
+    }
+  }
+}

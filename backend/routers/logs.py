@@ -1,6 +1,8 @@
 """
 Scan Audit Logs Router.
-GET /api/v1/logs: paginated scan audit logs from MongoDB scan_logs collection with search & filter.
+GET /api/v1/logs: paginated scan audit logs from MongoDB `scan_logs` collection with search & filter.
+Privacy policy: query-string values and userinfo passwords are redacted to short SHA-256 hashes
+via `redact_url_for_storage()` before records are persisted.
 """
 from fastapi import APIRouter, Query
 from typing import List, Optional

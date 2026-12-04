@@ -185,6 +185,24 @@
     <input type="text" id="targetUrl" class="url-input" placeholder="https://..." />
   </div>
 
+  <div class="input-group" style="display:flex; gap:8px;">
+    <div style="flex:1;">
+      <label class="input-label">Backend Endpoint</label>
+      <select id="endpointSelect" class="url-input">
+        <option value="http://127.0.0.1:8000/api/v1/scan">Local (127.0.0.1:8000)</option>
+        <option value="http://localhost:8000/api/v1/scan">Local (localhost:8000)</option>
+        <option value="https://url-detection-4faf.onrender.com/api/v1/scan">Render Cloud API</option>
+      </select>
+    </div>
+    <div style="flex:1;">
+      <label class="input-label">Inference Mode</label>
+      <select id="modeSelect" class="url-input">
+        <option value="onnx_student">ONNX INT8 Student</option>
+        <option value="teacher_attention">Teacher Attention</option>
+      </select>
+    </div>
+  </div>
+
   <div class="btn-row">
     <button id="scanCurrentTabBtn" class="btn btn-secondary">Use Current Tab</button>
     <button id="scanBtn" class="btn btn-primary">Scan URL</button>
@@ -197,7 +215,10 @@
     </div>
 
     <div style="font-size: 11px; color: #94a3b8; margin-bottom: 6px;">
-      Latency: <strong id="latencyText" style="color: #38bdf8;">-- ms</strong> | Mode: <strong id="modeText">--</strong>
+      Total: <strong id="latencyText" style="color: #38bdf8;">-- ms</strong>
+      | Model: <strong id="modelLatencyText" style="color: #cbd5e1;">-- ms</strong>
+      | Mode: <strong id="modeText">--</strong>
+      | Source: <strong id="sourceText">--</strong>
     </div>
 
     <div id="indicatorsList" style="font-size: 10px; color: #fca5a5; margin-bottom: 8px;"></div>

@@ -88,16 +88,17 @@ class LexicalEntropyAnalyzer:
         num_digits = sum(1 for c in raw_url if c.isdigit())
         digit_ratio = round(num_digits / max(1, url_len), 4)
 
-        # Brand spoofing analysis:
-        # Check if brand token appears in hostname/subdomain/path while registered domain is NOT authentic
+        # Brand spoofing analysis using token boundaries (avoids 'ups' matching 'groups' / 'chase' matching 'purchase'):
         spoofed_brands = []
         is_brand_spoof = False
         url_lower = raw_url.lower()
 
         for brand, legit_domains in self.target_brands.items():
-            # Brand is mentioned in the URL
-            if brand in url_lower:
-                # Is the hostname legitimately owned by the brand?
+            if len(brand) <= 5:
+                matched = re.search(rf"(?<![a-z0-9]){re.escape(brand)}(?![a-z0-9])", url_lower) is not None
+            else:
+                matched = re.search(rf"(?<![a-z0-9]){re.escape(brand)}", url_lower) is not None
+            if matched:
                 is_legit = any(clean_host == legit or clean_host.endswith("." + legit) for legit in legit_domains)
                 if not is_legit:
                     spoofed_brands.append(brand)

@@ -1,3 +1,7 @@
+> **SUPERSEDED — see PROJECT_AUDIT_REPORT.md**
+>
+> *Historical pre-remediation audit report (2026-11-29). Preserved for archive reference only; current measured results and remediation status are documented in [RESULTS.md](../RESULTS.md), [data/DATASET_CARD.md](../data/DATASET_CARD.md), and [TASK_CHECKLIST.md](../TASK_CHECKLIST.md).*
+
 # AUDIT REPORT 08: TESTING, REPRODUCIBILITY & SETUP VERIFICATION
 
 **Audit Date:** 2026-11-29  
